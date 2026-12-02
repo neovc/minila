@@ -685,15 +685,15 @@ key_cmd(int argc, char **argv)
 #define KEY_RELEASED 0
 
 void
-pulldown_all_minila_lines(void)
+pullup_all_minila_lines(void)
 {
-	gpio_clear(minila_write_pins[0].gpio,
+	gpio_set(minila_write_pins[0].gpio,
 			minila_write_pins[0].pin | minila_write_pins[1].pin | minila_write_pins[2].pin |
 			minila_write_pins[3].pin);
 
-	gpio_clear(minila_write_pins[4].gpio, minila_write_pins[4].pin);
+	gpio_set(minila_write_pins[4].gpio, minila_write_pins[4].pin);
 
-	gpio_clear(minila_write_pins[5].gpio,
+	gpio_set(minila_write_pins[5].gpio,
 			minila_write_pins[5].pin | minila_write_pins[6].pin | minila_write_pins[7].pin |
 			minila_write_pins[8].pin | minila_write_pins[9].pin | minila_write_pins[10].pin
 			);
@@ -704,13 +704,13 @@ scan_minila_line(uint8_t i)
 {
 	if (i > 10)
 		return;
-	/* pullup matrix line i */
-	gpio_set(minila_write_pins[i].gpio, minila_write_pins[i].pin);
-	/* pulldown previous matrix line */
+	/* pulldown matrix line i */
+	gpio_clear(minila_write_pins[i].gpio, minila_write_pins[i].pin);
+	/* pullup previous matrix line */
 	if (i == 0)
-		gpio_clear(minila_write_pins[10].gpio, minila_write_pins[10].pin);
+		gpio_set(minila_write_pins[10].gpio, minila_write_pins[10].pin);
 	else
-		gpio_clear(minila_write_pins[i-1].gpio, minila_write_pins[i-1].pin);
+		gpio_set(minila_write_pins[i-1].gpio, minila_write_pins[i-1].pin);
 }
 
 void
@@ -731,7 +731,7 @@ scan_minila_keys(void)
 	uint8_t is_lfn = 0, is_rfn = 0, is_appkey = 0;
 
 	for (k = 0; k <= DEFAULT_REPEAT_CNT; k ++) {
-		pulldown_all_minila_lines();
+		pullup_all_minila_lines();
 		for (i = 0; i < 11; i ++) {
 			scan_minila_line(i);
 			delay_us(31 * 2); /* 2us for 32M hz */
@@ -740,7 +740,7 @@ scan_minila_keys(void)
 					minila_read_pins[4].pin | minila_read_pins[5].pin | minila_read_pins[6].pin | minila_read_pins[7].pin);
 
 			for (j = 0; j < 8; j ++) {
-				if (v & 0x1) {
+				if ((v & 0x1) == 0) {
 					/* key pressed */
 					if (g_minila_keys[i][j].onoff == KEY_PRESSED) {
 						g_minila_keys[i][j].debounce ++;
@@ -792,6 +792,7 @@ scan_minila_keys(void)
 	for (i = 0; i < 11; i ++) {
 		for (j = 0; j < 8; j ++) {
 			if (g_minila_keys[i][j].onoff == KEY_PRESSED) {
+				if (debug_mode) printf("%d-%d pressed\n", i, j);
 				if (is_lfn || is_rfn)
 					m = mr_fn_minila_k375s[i][j];
 				else
@@ -997,22 +998,22 @@ setup_filco_minila_pins(void)
 	rcc_periph_clock_enable(RCC_GPIOB);
 	rcc_periph_clock_enable(RCC_GPIOC);
 
-	gpio_mode_setup(GPIOA, GPIO_MODE_OUTPUT, GPIO_PUPD_PULLDOWN, GPIO8 | GPIO11 | GPIO12 | GPIO15);
+	gpio_mode_setup(GPIOA, GPIO_MODE_OUTPUT, GPIO_PUPD_PULLUP, GPIO8 | GPIO11 | GPIO12 | GPIO15);
 	gpio_set_output_options(GPIOA, GPIO_OTYPE_PP, GPIO_OSPEED_HIGH, GPIO8 | GPIO11 | GPIO12 | GPIO15);
 
-	gpio_mode_setup(GPIOB, GPIO_MODE_OUTPUT, GPIO_PUPD_PULLDOWN, GPIO2);
+	gpio_mode_setup(GPIOB, GPIO_MODE_OUTPUT, GPIO_PUPD_PULLUP, GPIO2);
 	gpio_set_output_options(GPIOB, GPIO_OTYPE_PP, GPIO_OSPEED_HIGH, GPIO2);
 
-	gpio_mode_setup(GPIOC, GPIO_MODE_OUTPUT, GPIO_PUPD_PULLDOWN, GPIO8 | GPIO9 | GPIO10 | GPIO11 | GPIO12 | GPIO13);
+	gpio_mode_setup(GPIOC, GPIO_MODE_OUTPUT, GPIO_PUPD_PULLUP, GPIO8 | GPIO9 | GPIO10 | GPIO11 | GPIO12 | GPIO13);
 	gpio_set_output_options(GPIOC, GPIO_OTYPE_PP, GPIO_OSPEED_HIGH, GPIO8 | GPIO9 | GPIO10 | GPIO11 | GPIO12 | GPIO13);
 
 	/* pulldown all write pins */
-	pulldown_all_minila_lines();
+	pullup_all_minila_lines();
 
 	/* read pin, PC0-PC7 */
 	rcc_periph_clock_enable(RCC_GPIOC);
 
-	gpio_mode_setup(GPIOC, GPIO_MODE_INPUT, GPIO_PUPD_PULLDOWN,
+	gpio_mode_setup(GPIOC, GPIO_MODE_INPUT, GPIO_PUPD_PULLUP,
 			GPIO0 | GPIO1 | GPIO2 | GPIO3 | GPIO4 | GPIO5 | GPIO6 | GPIO7);
 }
 
