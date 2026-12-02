@@ -728,7 +728,7 @@ scan_minila_keys(void)
 	uint8_t i, j, k;
 	uint8_t v, m;
 	uint16_t k375s_output[13];
-	uint8_t is_lfn = 0, is_rfn = 0, is_appkey = 0;
+	uint8_t is_lfn = 0, is_rfn = 0, is_appkey = 0, changed = 0;
 
 	for (k = 0; k <= DEFAULT_REPEAT_CNT; k ++) {
 		pullup_all_minila_lines();
@@ -799,6 +799,7 @@ scan_minila_keys(void)
 					m = mr_minila_k375s[i][j];
 
 				if (m && (m != K375S_FN)) { // found match and ignore FN
+					changed ++;
 					k375s_output[(m&0xf)-1] |= 1 << (((m>>4)&0xf)-1);
 				}
 			}
@@ -808,10 +809,15 @@ scan_minila_keys(void)
 	if (is_lfn && is_rfn) {
 		/* both fn are pressed */
 		/* PRESS FN of K375s */
+		changed ++;
 		k375s_output[(K375S_FN&0xf)-1] |= 1 << (((K375S_FN>>4)&0xf)-1);
 	}
 
-	append_global_keys(k375s_output);
+	if (changed) {
+		if (debug_mode) printf("total #%d key pressed\n", changed);
+		append_global_keys(k375s_output);
+		send_k375s_key();
+	}
 }
 
 static void
