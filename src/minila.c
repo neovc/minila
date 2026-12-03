@@ -627,6 +627,11 @@ test_cmd(int argc, char **argv)
 		k375s_output[4] = (1 << 8); /* 'M' */
 	}
 
+#if 1
+	append_global_keys(k375s_output);
+
+	send_k375s_key();
+#else
 	compile_k375s_matrix(k375s_output);
 
 	if (is_k375s_idle())
@@ -637,6 +642,7 @@ test_cmd(int argc, char **argv)
 	key_pressed = 1;
 
 	setup_exti_interrupts();
+#endif
 
 	vTaskDelay(pdMS_TO_TICKS(100));
 }
@@ -792,7 +798,6 @@ scan_minila_keys(void)
 	for (i = 0; i < 11; i ++) {
 		for (j = 0; j < 8; j ++) {
 			if (g_minila_keys[i][j].onoff == KEY_PRESSED) {
-				if (debug_mode) printf("%d-%d pressed\n", i, j);
 				if (is_lfn || is_rfn)
 					m = mr_fn_minila_k375s[i][j];
 				else
@@ -800,7 +805,8 @@ scan_minila_keys(void)
 
 				if (m && (m != K375S_FN)) { // found match and ignore FN
 					changed ++;
-					k375s_output[(m&0xf)-1] |= 1 << (((m>>4)&0xf)-1);
+					if (debug_mode) printf("%d-%d pressed, m=0x%x\n", i, j, m);
+					k375s_output[(m&0xf)-1] |= (1 << (10 - ((m>>4)&0xf)));
 				}
 			}
 		}
@@ -810,13 +816,14 @@ scan_minila_keys(void)
 		/* both fn are pressed */
 		/* PRESS FN of K375s */
 		changed ++;
-		k375s_output[(K375S_FN&0xf)-1] |= 1 << (((K375S_FN>>4)&0xf)-1);
+		k375s_output[(K375S_FN&0xf)-1] |= 1 << (10 - ((K375S_FN>>4)&0xf));
 	}
 
 	if (changed) {
 		if (debug_mode) printf("total #%d key pressed\n", changed);
 		append_global_keys(k375s_output);
 		send_k375s_key();
+		vTaskDelay(pdMS_TO_TICKS(100));
 	}
 }
 
@@ -919,6 +926,7 @@ _write(int file, char *ptr, int len)
 void
 exti2_3_isr(void)
 {
+	exti_reset_request(EXTI3);
 	if (key_pressed) {
 		pulldown_write_pins(0);
 		if (key_press_cnt <= 0) {
@@ -930,7 +938,6 @@ exti2_3_isr(void)
 			exti_enable_request(exti_array[key_press_pin]);
 		}
 	}
-	exti_reset_request(EXTI3);
 }
 
 void
