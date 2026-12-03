@@ -187,6 +187,7 @@ void key_cmd(int argc, char **argv);
 void idle_cmd(int argc, char **argv);
 void debug_cmd(int argc, char **argv);
 void scan_cmd(int argc, char **argv);
+void mscan_cmd(int argc, char **argv);
 
 static void
 setup_usart1(void)
@@ -400,6 +401,10 @@ const command_t gosh_cmds[] = {
 		.handler = scan_cmd,
 	},
 	{
+		.name = "mscan",
+		.handler = mscan_cmd,
+	},
+	{
 		.name = "test",
 		.handler = test_cmd,
 	},
@@ -590,6 +595,22 @@ void
 scan_cmd(int argc, char **argv)
 {
 	scan_minila_keys();
+}
+
+void
+mscan_cmd(int argc, char **argv)
+{
+	int i, j;
+
+	if (argc > 1)
+		j = atoi(argv[1]);
+	else
+		j = 10000;
+
+	for (i = 0; i < j; i ++) {
+		scan_minila_keys();
+		vTaskDelay(pdMS_TO_TICKS(10));
+	}
 }
 
 void
@@ -822,8 +843,8 @@ scan_minila_keys(void)
 	}
 
 	if (changed) {
-		if (debug_mode) printf("total #%d key pressed\n", changed);
 		append_global_keys(k375s_output);
+		if (debug_mode) printf("total #%d/%d/%d key pressed\n", changed, g_key_idx, g_key_cnt);
 		send_k375s_key();
 		vTaskDelay(pdMS_TO_TICKS(100));
 	}
