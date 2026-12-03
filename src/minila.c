@@ -536,8 +536,10 @@ compile_k375s_matrix(uint16_t *k)
 	for (i = 0; i < 13; i ++) {
 		a = ((k[i] & 0xff) << 16) | ((~(k[i] & 0xff)) & 0xff);
 		b = ((k[i] & 0x300) << 8) | ((~((k[i] & 0x300)>>8)) & 0x3);
+#if 0
 		if (debug_mode)
 			printf("#%d: 0x%x, 0x%x, 0x%x\n", i, k[i], a, b);
+#endif
 		matrix_output[i][0] = a;
 		matrix_output[i][1] = b;
 	}
