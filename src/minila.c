@@ -1072,15 +1072,6 @@ setup_tim2_32m(void)
 	timer_enable_counter(TIM2);
 }
 
-void
-delay_32m_1ms(void)
-{
-	timer_set_counter(TIM2, 0);
-	timer_clear_flag(TIM2, TIM_SR_UIF);
-
-	while (!timer_get_flag(TIM2, TIM_SR_UIF));
-}
-
 /* LP RUN mode -> CPU 131K HZ */
 void
 setup_tim2_131k(void)
@@ -1094,15 +1085,6 @@ setup_tim2_131k(void)
 	timer_set_period(TIM2, 99); /* (99+1) * 1ms = 100ms */
 
 	timer_enable_counter(TIM2);
-}
-
-void
-delay_131k_100ms(void)
-{
-	timer_set_counter(TIM2, 0);
-	timer_clear_flag(TIM2, TIM_SR_UIF);
-
-	while (!timer_get_flag(TIM2, TIM_SR_UIF));
 }
 
 void
@@ -1120,7 +1102,7 @@ setup_tim2_2mhz(void)
 }
 
 void
-delay_2m_100ms(void)
+tim_delay_1ms_or_100ms(void)
 {
 	timer_set_counter(TIM2, 0);
 	timer_clear_flag(TIM2, TIM_SR_UIF);
