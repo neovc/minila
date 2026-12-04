@@ -1127,6 +1127,7 @@ rcc_clock_setup_2mhz(void)
 	rcc_osc_off(RCC_PLL);
 	while (rcc_is_osc_ready(RCC_PLL));
 
+	flash_prefetch_disable();
 	flash_set_ws(0);
 
 	rcc_set_sysclk_source(RCC_MSI);
