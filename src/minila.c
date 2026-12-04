@@ -1198,7 +1198,7 @@ rcc_clock_setup_32mhz(void)
 int
 main(void)
 {
-	rcc_clock_setup_2mhz();
+	rcc_clock_setup_32mhz();
 	setup_usart1();
 	setup_k375s_pins();
 	setup_filco_minila_pins();
