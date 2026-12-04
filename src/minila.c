@@ -175,7 +175,8 @@ uint8_t freertos_started = 0, feed_iwdg = 1, boot_cause = 0;
 uint8_t get_boot_cause(void);
 
 int is_k375s_idle(void);
-uint8_t debug_mode = 0, lprun_mode = 0;
+uint8_t debug_mode = 0;
+uint8_t lowfreq_mode = 0;
 
 #define MAX_ARGS 10
 #define USART_CONSOLE USART1
@@ -621,6 +622,9 @@ idle_cmd(int argc, char **argv)
 	} else {
 		console_puts("not idle\n");
 	}
+
+	if (lowfreq_mode)
+		console_puts("2mhz\n");
 }
 
 void
@@ -1085,7 +1089,7 @@ setup_tim2_131k(void)
 	rcc_periph_reset_pulse(RST_TIM2);
 
 	timer_set_mode(TIM2, TIM_CR1_CKD_CK_INT, TIM_CR1_CMS_EDGE, TIM_CR1_DIR_UP);
-	timer_set_prescaler(TIM2, 130); /* 131M/(130+1)= 1K */
+	timer_set_prescaler(TIM2, 130); /* 131k/(130+1)= 1K */
 
 	timer_set_period(TIM2, 99); /* (99+1) * 1ms = 100ms */
 
@@ -1101,15 +1105,103 @@ delay_131k_100ms(void)
 	while (!timer_get_flag(TIM2, TIM_SR_UIF));
 }
 
+void
+setup_tim2_2mhz(void)
+{
+	rcc_periph_clock_enable(RCC_TIM2);
+	rcc_periph_reset_pulse(RST_TIM2);
+
+	timer_set_mode(TIM2, TIM_CR1_CKD_CK_INT, TIM_CR1_CMS_EDGE, TIM_CR1_DIR_UP);
+	timer_set_prescaler(TIM2, 2096); /* 2097k/(2096+1)= 1K */
+
+	timer_set_period(TIM2, 99); /* (99+1) * 1ms = 100ms */
+
+	timer_enable_counter(TIM2);
+}
+
+void
+delay_2m_100ms(void)
+{
+	timer_set_counter(TIM2, 0);
+	timer_clear_flag(TIM2, TIM_SR_UIF);
+
+	while (!timer_get_flag(TIM2, TIM_SR_UIF));
+}
+
+void
+rcc_clock_setup_2mhz(void)
+{
+	rcc_osc_on(RCC_MSI);
+	rcc_wait_for_osc_ready(RCC_MSI); /* default is 2.097M */
+
+	rcc_set_hpre(RCC_CFGR_HPRE_NODIV);
+	rcc_set_ppre1(RCC_CFGR_PPRE1_NODIV);
+	rcc_set_ppre2(RCC_CFGR_PPRE2_NODIV);
+
+	rcc_periph_clock_enable(RCC_PWR);
+	pwr_set_vos_scale(PWR_SCALE3);
+
+	/* turn off PLL */
+	rcc_osc_off(RCC_PLL);
+	while (rcc_is_osc_ready(RCC_PLL));
+
+	flash_set_ws(0);
+
+	rcc_set_sysclk_source(RCC_MSI);
+
+	/* Set the peripheral clock frequencies used. */
+	rcc_ahb_frequency = 2097000;
+	rcc_apb1_frequency = 2097000;
+	rcc_apb2_frequency = 2097000;
+	setup_tim2_2mhz();
+	lowfreq_mode = 1;
+}
+
+void
+rcc_clock_setup_32mhz(void)
+{
+	/* Turn on the appropriate source for the PLL */
+	rcc_osc_on(RCC_HSI16);
+	rcc_wait_for_osc_ready(RCC_HSI16);
+
+	rcc_set_hpre(RCC_CFGR_HPRE_NODIV);
+	rcc_set_ppre1(RCC_CFGR_PPRE1_NODIV);
+	rcc_set_ppre2(RCC_CFGR_PPRE2_NODIV);
+
+	rcc_periph_clock_enable(RCC_PWR);
+	pwr_set_vos_scale(PWR_SCALE1);
+
+	rcc_osc_off(RCC_PLL);
+	while (rcc_is_osc_ready(RCC_PLL));
+
+	flash_prefetch_enable();
+	flash_set_ws(1);
+
+	/* Set up the PLL */
+	rcc_set_pll_multiplier(RCC_CFGR_PLLMUL_MUL4);
+	rcc_set_pll_divider(RCC_CFGR_PLLDIV_DIV2);
+	rcc_set_pll_source(RCC_CFGR_PLLSRC_HSI16_CLK);
+
+	rcc_osc_on(RCC_PLL);
+	rcc_wait_for_osc_ready(RCC_PLL);
+	rcc_set_sysclk_source(RCC_PLL);
+
+	/* Set the peripheral clock frequencies used. */
+	rcc_ahb_frequency = 32000000;
+	rcc_apb1_frequency = 32000000;
+	rcc_apb2_frequency = 32000000;
+
+	setup_tim2_32m();
+	lowfreq_mode = 0;
+}
+
 int
 main(void)
 {
-	rcc_clock_setup_pll(&(rcc_hsi_configs[RCC_CLOCK_CONFIG_HSI_32MHZ]));
-	flash_prefetch_enable();
+	rcc_clock_setup_2mhz();
 	setup_usart1();
 	setup_k375s_pins();
 	setup_filco_minila_pins();
-	setup_tim2_32m();
 
 	memset(&g_minila_keys, 0, sizeof(g_minila_keys));
 
