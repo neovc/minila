@@ -28,6 +28,8 @@
 #define DEFAULT_REPEAT_CNT 5 // minium is 3
 #define KEY_BUFFER_SIZE 5
 
+#define SETTING_OFFSET 0x08080010 // 0x0808000 + 0x10
+
 uint8_t
 r_minila_k375s[13][8] =
 {
@@ -189,6 +191,7 @@ void idle_cmd(int argc, char **argv);
 void debug_cmd(int argc, char **argv);
 void scan_cmd(int argc, char **argv);
 void mscan_cmd(int argc, char **argv);
+void eeprom_cmd(int argc, char **argv);
 
 static void
 setup_usart1(void)
@@ -406,6 +409,10 @@ const command_t gosh_cmds[] = {
 		.handler = mscan_cmd,
 	},
 	{
+		.name = "eeprom",
+		.handler = eeprom_cmd,
+	},
+	{
 		.name = "test",
 		.handler = test_cmd,
 	},
@@ -596,6 +603,21 @@ void
 scan_cmd(int argc, char **argv)
 {
 	scan_minila_keys();
+}
+
+void
+eeprom_cmd(int argc, char **argv)
+{
+	unsigned int d;
+
+	if (argc > 1) { /* write data to setting offset */
+		d = atoi(argv[1]);
+		eeprom_program_word(SETTING_OFFSET, d);
+		printf("write 0x%x -> addr 0x%x\n", d, SETTING_OFFSET);
+	} else { /* read data from setting offset */
+		d = MMIO32(SETTING_OFFSET);
+		printf("read addr 0x%x -> 0x%x\n", SETTING_OFFSET, d);
+	}
 }
 
 void
