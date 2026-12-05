@@ -121,8 +121,11 @@ void pulldown_all_k375s_write_pins(void);
 void compile_k375s_matrix(uint16_t *k);
 void send_k375s_key(void);
 void append_global_keys(uint16_t *);
+int is_k375s_idle(void);
 
 void scan_minila_keys(void);
+
+void tim_delay_1ms_or_100ms(void);
 
 extern const struct rcc_clock_scale rcc_hsi_configs[];
 extern unsigned __app_size__, __app_start__;
@@ -140,7 +143,6 @@ int _write(int file, char *ptr, int len);
 uint8_t feed_iwdg = 1, boot_cause = 0;
 uint8_t get_boot_cause(void);
 
-int is_k375s_idle(void);
 uint8_t debug_mode = 0;
 uint8_t lowfreq_mode = 0;
 
@@ -234,10 +236,11 @@ _putchar(const char c)
  * the failure semantics.
  */
 
-#define RECV_BUF_SIZE	16		/* Arbitrary buffer size */
+#define RECV_BUF_SIZE	32		/* Arbitrary buffer size */
 char usart_rx_buf[RECV_BUF_SIZE];
 volatile int recv_ndx_nxt = 0;		/* Next place to store */
 volatile int recv_ndx_cur = 0;		/* Next place to read */
+volatile int peek_ndx_cur = 0;		/* Next place to peek */
 
 /* For interrupt handling we add a new function which is called
  * when recieve interrupts happen. The name (usart1_isr) is created
@@ -289,7 +292,7 @@ console_getc(int wait)
 
 	if (recv_ndx_cur != recv_ndx_nxt) {
 		c = usart_rx_buf[recv_ndx_cur];
-		recv_ndx_cur = (recv_ndx_cur + 1) % RECV_BUF_SIZE;
+		peek_ndx_cur = recv_ndx_cur = (recv_ndx_cur + 1) % RECV_BUF_SIZE;
 	}
 	return c;
 }
@@ -321,7 +324,7 @@ console_gets(char *s, int len)
 			}
 		} else {
 			*t = c;
-			_putchar(c);
+			// _putchar(c);
 			if ((t - s) < len) {
 				t ++;
 			}
@@ -331,6 +334,27 @@ console_gets(char *s, int len)
 	}
 	_putchar('\n'); /* print last \n' chars */
 	return (t - s);
+}
+
+/* return 0 if not found CR '\r'
+   return 1 if found CR in usart buffer
+ */
+int
+peek_usart_cr(void)
+{
+	char c;
+
+	if (peek_ndx_cur == recv_ndx_nxt)
+		return 0;
+
+	while (peek_ndx_cur != recv_ndx_nxt) {
+		c = usart_rx_buf[peek_ndx_cur];
+		if ('\r' == c)
+			return 1;
+		_putchar(c);
+		peek_ndx_cur = (peek_ndx_cur + 1) % RECV_BUF_SIZE;
+	}
+	return 0;
 }
 
 typedef void (*command_handler_t)(int argc, char **argv);
@@ -400,47 +424,55 @@ help_cmd(int argc, char **argv)
 }
 
 void
-usart1_cmd_handler(void *args)
+minila_handler(void)
 {
 	char gosh_prompt[] = "K375s> ";
 	char cmd[64], *argv[MAX_ARGS], *p;
 	int len, i, argc, pos;
 
+	console_puts(gosh_prompt);
 	while (1) {
-		console_puts(gosh_prompt);
-		len = console_gets(cmd, 64);
-		if (len == 0)
-			continue;
-		argc = pos = 0;
-		/* to find count of arguments */
-		while (pos < len && argc < MAX_ARGS) {
-			/* strip prefix ' ' & '\t' */
-			while (pos < len && ((cmd[pos] == ' ') || (cmd[pos] == '\t')))
-				pos ++;
+		if (peek_usart_cr()) {
+			len = console_gets(cmd, 64);
+			if (len == 0)
+				continue;
+			argc = pos = 0;
+			/* to find count of arguments */
+			while (pos < len && argc < MAX_ARGS) {
+				/* strip prefix ' ' & '\t' */
+				while (pos < len && ((cmd[pos] == ' ') || (cmd[pos] == '\t')))
+					pos ++;
 
-			if (pos == len || cmd[pos] == '\0')
-				break;
-			p = cmd + pos;
-			argv[argc ++] = p;
-
-			while (pos < len && ((cmd[pos] != ' ') && (cmd[pos] != '\t')))
-				pos ++;
-
-			if (pos == len) break;
-			else cmd[pos ++] = '\0';
-		}
-
-		if (argc > 0) {
-			for (i = 0; i < CMDS_SIZE; i ++) {
-				if (strcmp(argv[0], gosh_cmds[i].name) == 0) {
-					gosh_cmds[i].handler(argc, argv);
+				if (pos == len || cmd[pos] == '\0')
 					break;
-				}
+				p = cmd + pos;
+				argv[argc ++] = p;
+
+				while (pos < len && ((cmd[pos] != ' ') && (cmd[pos] != '\t')))
+					pos ++;
+
+				if (pos == len) break;
+				else cmd[pos ++] = '\0';
 			}
 
-			if (i == CMDS_SIZE)
-				printf("unknow cmd: %s, argc = %d\n", argv[0], argc);
+			if (argc > 0) {
+				for (i = 0; i < CMDS_SIZE; i ++) {
+					if (strcmp(argv[0], gosh_cmds[i].name) == 0) {
+						gosh_cmds[i].handler(argc, argv);
+						break;
+					}
+				}
+
+				if (i == CMDS_SIZE)
+					printf("unknow cmd: %s, argc = %d\n", argv[0], argc);
+			}
+			console_puts(gosh_prompt);
+		} else {
+			/* no input cr */
 		}
+		tim_delay_1ms_or_100ms();
+		if (feed_iwdg)
+			iwdg_reset(); /* feed iwdg, reset IWDG */
 	}
 }
 
@@ -1153,7 +1185,7 @@ main(void)
 
 	check_bin_file(app_start, rom_app_size, &calc_crc, &orig_crc);
 
-	usart1_cmd_handler(NULL);
+	minila_handler();
 }
 
 uint8_t
