@@ -145,6 +145,7 @@ uint8_t get_boot_cause(void);
 
 uint8_t debug_mode = 0;
 uint8_t lowfreq_mode = 0;
+int minila_scan_loops = 0;
 
 #define MAX_ARGS 10
 #define USART_CONSOLE USART1
@@ -156,7 +157,6 @@ void key_cmd(int argc, char **argv);
 void idle_cmd(int argc, char **argv);
 void debug_cmd(int argc, char **argv);
 void scan_cmd(int argc, char **argv);
-void mscan_cmd(int argc, char **argv);
 void eeprom_cmd(int argc, char **argv);
 
 static void
@@ -379,10 +379,6 @@ const command_t gosh_cmds[] = {
 		.handler = scan_cmd,
 	},
 	{
-		.name = "mscan",
-		.handler = mscan_cmd,
-	},
-	{
 		.name = "eeprom",
 		.handler = eeprom_cmd,
 	},
@@ -469,6 +465,10 @@ minila_handler(void)
 			console_puts(gosh_prompt);
 		} else {
 			/* no input cr */
+			if (minila_scan_loops > 0) {
+				minila_scan_loops --;
+				scan_minila_keys();
+			}
 		}
 		tim_delay_1ms_or_100ms();
 		if (feed_iwdg)
@@ -582,12 +582,6 @@ debug_cmd(int argc, char **argv)
 }
 
 void
-scan_cmd(int argc, char **argv)
-{
-	scan_minila_keys();
-}
-
-void
 eeprom_cmd(int argc, char **argv)
 {
 	unsigned int d;
@@ -603,18 +597,12 @@ eeprom_cmd(int argc, char **argv)
 }
 
 void
-mscan_cmd(int argc, char **argv)
+scan_cmd(int argc, char **argv)
 {
-	int i, j;
-
 	if (argc > 1)
-		j = atoi(argv[1]);
+		minila_scan_loops = atoi(argv[1]);
 	else
-		j = 10000;
-
-	for (i = 0; i < j; i ++) {
-		scan_minila_keys();
-	}
+		minila_scan_loops = 10000;
 }
 
 void
