@@ -7,10 +7,6 @@
 #include <math.h>
 #include <errno.h>
 
-#include <FreeRTOS.h>
-#include <task.h>
-#include <queue.h>
-
 #include <libopencm3/cm3/vector.h>
 #include <libopencm3/cm3/nvic.h>
 #include <libopencm3/stm32/pwr.h>
@@ -141,7 +137,7 @@ uint16_t g_key_buffer[KEY_BUFFER_SIZE+1][13];
 uint8_t g_key_idx = 0, g_key_cnt = 0;
 
 int _write(int file, char *ptr, int len);
-uint8_t freertos_started = 0, feed_iwdg = 1, boot_cause = 0;
+uint8_t feed_iwdg = 1, boot_cause = 0;
 uint8_t get_boot_cause(void);
 
 int is_k375s_idle(void);
@@ -289,9 +285,7 @@ console_getc(int wait)
 {
 	char c = 0;
 
-	while ((wait != 0) && (recv_ndx_cur == recv_ndx_nxt)) {
-		if (freertos_started == 1) taskYIELD();
-	}
+	while ((wait != 0) && (recv_ndx_cur == recv_ndx_nxt));
 
 	if (recv_ndx_cur != recv_ndx_nxt) {
 		c = usart_rx_buf[recv_ndx_cur];
@@ -346,24 +340,12 @@ typedef struct {
 } command_t;
 
 void
-uptime_cmd(int argc, char **argv)
-{
-	int uptime;
-	uptime = xTaskGetTickCount() / (pdMS_TO_TICKS(1000));
-	printf("up %d secs, boot cause #%d\n", uptime, boot_cause);
-}
-
-void
 reset_cmd(int argc, char **argv)
 {
 	feed_iwdg = 0;
 }
 
 const command_t gosh_cmds[] = {
-	{
-		.name = "uptime",
-		.handler = uptime_cmd,
-	},
 	{
 		.name = "help",
 		.handler = help_cmd,
@@ -600,7 +582,6 @@ mscan_cmd(int argc, char **argv)
 
 	for (i = 0; i < j; i ++) {
 		scan_minila_keys();
-		vTaskDelay(pdMS_TO_TICKS(10));
 	}
 }
 
@@ -660,8 +641,6 @@ test_cmd(int argc, char **argv)
 
 	setup_exti_interrupts();
 #endif
-
-	vTaskDelay(pdMS_TO_TICKS(100));
 }
 
 void
@@ -700,8 +679,6 @@ key_cmd(int argc, char **argv)
 	}
 
 	send_k375s_key();
-
-	vTaskDelay(pdMS_TO_TICKS(100));
 }
 
 #define KEY_PRESSED 1
@@ -840,21 +817,6 @@ scan_minila_keys(void)
 		append_global_keys(k375s_output);
 		if (debug_mode) printf("total #%d/%d/%d key pressed\n", changed, g_key_idx, g_key_cnt);
 		send_k375s_key();
-		vTaskDelay(pdMS_TO_TICKS(100));
-	}
-}
-
-static void
-init_task(void *unused)
-{
-	freertos_started = 1;
-//	printf("APP CALC 0x%x %s ORIG 0x%x\n", (unsigned int) calc_crc, (calc_crc == orig_crc)?"=":"!=", (unsigned int) orig_crc);
-
-	while (1) {
-		if (feed_iwdg)
-			iwdg_reset(); /* feed iwdg, reset IWDG */
-
-		vTaskDelay(pdMS_TO_TICKS(500));
 	}
 }
 
@@ -1191,31 +1153,7 @@ main(void)
 
 	check_bin_file(app_start, rom_app_size, &calc_crc, &orig_crc);
 
-	if (pdPASS != xTaskCreate(usart1_cmd_handler, "UART", 150, NULL, 2, NULL)) {
-		console_puts("uart err");
-	}
-
-	if (pdPASS != xTaskCreate(init_task, "INIT", 50, NULL, 4, NULL)) {
-		console_puts("init err\n");
-	}
-	vTaskStartScheduler();
-}
-
-/* based on code from book 'Beginning STM32' */
-extern void vPortSVCHandler( void ) __attribute__ (( naked ));
-extern void xPortPendSVHandler( void ) __attribute__ (( naked ));
-extern void xPortSysTickHandler( void );
-
-void sv_call_handler(void) {
-	vPortSVCHandler();
-}
-
-void pend_sv_handler(void) {
-	xPortPendSVHandler();
-}
-
-void sys_tick_handler(void) {
-	xPortSysTickHandler();
+	usart1_cmd_handler(NULL);
 }
 
 uint8_t

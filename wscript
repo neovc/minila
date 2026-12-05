@@ -66,7 +66,7 @@ def configure(ctx):
     ctx.env.append_unique('INCLUDES', ['../rtos/include', '../src', '../libopencm3/include'])
 
     # FreeRTOS
-    ctx.env.append_unique('FILES', ['rtos/*.c'])
+    # ctx.env.append_unique('FILES', ['rtos/*.c'])
 
     ctx.env.append_unique('FILES', ['src/minila.c'])
 
