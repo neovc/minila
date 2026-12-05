@@ -298,14 +298,14 @@ console_getc(int wait)
 }
 
 /*
- * int console_gets(char *s, int len)
+ * int console_gets(char *s, int len, int echo)
  *
  * Wait for a string to be entered on the console, limited
  * support for editing characters (back space and delete)
  * end when a <CR> character is received.
  */
 int
-console_gets(char *s, int len)
+console_gets(char *s, int len, int echo)
 {
 	char *t = s, c;
 
@@ -319,12 +319,12 @@ console_gets(char *s, int len)
 			/* 0x8 = backspace, 0x7f = delete */
 			if (t > s) {
 				/* send ^H ^H to erase previous character */
-				console_puts("\010 \010");
+				if (echo) console_puts("\010 \010");
 				t --;
 			}
 		} else {
 			*t = c;
-			// _putchar(c);
+			if (echo) _putchar(c);
 			if ((t - s) < len) {
 				t ++;
 			}
@@ -351,7 +351,13 @@ peek_usart_cr(void)
 		c = usart_rx_buf[peek_ndx_cur];
 		if ('\r' == c)
 			return 1;
-		_putchar(c);
+		if ((c == '\010') || (c == 0x7f)) {
+			/* 0x8 = backspace, 0x7f = delete */
+			/* send ^H ^H to erase previous character */
+			console_puts("\010 \010");
+		} else {
+			_putchar(c);
+		}
 		peek_ndx_cur = (peek_ndx_cur + 1) % RECV_BUF_SIZE;
 	}
 	return 0;
@@ -429,7 +435,7 @@ minila_handler(void)
 	console_puts(gosh_prompt);
 	while (1) {
 		if (peek_usart_cr()) {
-			len = console_gets(cmd, 64);
+			len = console_gets(cmd, 64, 0);
 			if (len == 0)
 				continue;
 			argc = pos = 0;
