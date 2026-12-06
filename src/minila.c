@@ -4,7 +4,6 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>
 #include <errno.h>
 
 #include <libopencm3/cm3/vector.h>
@@ -30,7 +29,7 @@
 #define configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY  10
 #endif
 
-uint8_t
+const uint8_t
 mr_minila_k375s[11][8] =
 {
 	{0x0, 0x0, 0x68, 0x0, 0x0, 0x88, 0x5B, 0x0},
@@ -46,7 +45,7 @@ mr_minila_k375s[11][8] =
 	{0x7A, 0x73, 0x62, 0x0, 0x53, 0x0, 0x34, 0x0},
 };
 
-uint8_t
+const uint8_t
 mr_fn_minila_k375s[11][8] =
 {
 	{0x0, 0x0, 0x68, 0x0, 0x0, 0x88, 0x5B, 0x0},
@@ -69,7 +68,7 @@ typedef struct {
 } k375_pin;
 
 /* read pins from k375s, PB3-PB15 */
-k375_pin k375_read_pins[13] =
+const k375_pin k375_read_pins[13] =
 {
 	{GPIOB, GPIO3}, {GPIOB, GPIO4}, {GPIOB, GPIO5}, {GPIOB, GPIO6},
 	{GPIOB, GPIO7}, {GPIOB, GPIO8}, {GPIOB, GPIO9}, {GPIOB, GPIO10},
@@ -78,7 +77,7 @@ k375_pin k375_read_pins[13] =
 };
 
 /* write pins to k375s, PA0-PA7, PB0-PB1 */
-k375_pin k375_write_pins[10] =
+const k375_pin k375_write_pins[10] =
 {
 	{GPIOA, GPIO0}, {GPIOA, GPIO1}, {GPIOA, GPIO2}, {GPIOA, GPIO3}, {GPIOA, GPIO4},
 	{GPIOA, GPIO5}, {GPIOA, GPIO6}, {GPIOA, GPIO7}, {GPIOB, GPIO0}, {GPIOB, GPIO1},
@@ -87,7 +86,7 @@ k375_pin k375_write_pins[10] =
 /* C0-C11 -> PA8, PA11, PA12, PA15, PB2, PC8-PC13
    C12 = C1, C13/OC13 = C10, C14 = C0, C11 = C6, C15 = C7
    */
-k375_pin minila_write_pins[11] =
+const k375_pin minila_write_pins[11] =
 {
 	{GPIOA, GPIO8}, {GPIOA, GPIO11}, {GPIOA, GPIO12}, {GPIOA, GPIO15},
 	{GPIOB, GPIO2},
@@ -96,7 +95,7 @@ k375_pin minila_write_pins[11] =
 };
 
 /* R0-R7 -> PC0-PC7 */
-k375_pin minila_read_pins[8] =
+const k375_pin minila_read_pins[8] =
 {
 	{GPIOC, GPIO0}, {GPIOC, GPIO1}, {GPIOC, GPIO2}, {GPIOC, GPIO3},
 	{GPIOC, GPIO4}, {GPIOC, GPIO5}, {GPIOC, GPIO6}, {GPIOC, GPIO7},
@@ -133,7 +132,7 @@ extern unsigned __app_size__, __app_start__;
 uint32_t rom_app_size = 0, app_start = 0;
 uint32_t calc_crc, orig_crc;
 
-uint32_t exti_array[13] = {EXTI3, EXTI4, EXTI5, EXTI6, EXTI7, EXTI8, EXTI9, EXTI10, EXTI11, EXTI12, EXTI13, EXTI14, EXTI15};
+const uint32_t exti_array[13] = {EXTI3, EXTI4, EXTI5, EXTI6, EXTI7, EXTI8, EXTI9, EXTI10, EXTI11, EXTI12, EXTI13, EXTI14, EXTI15};
 volatile uint8_t key_pressed = 0, key_press_cnt = 0, key_press_pin, clear_all_line = 0;
 volatile uint32_t matrix_output[13][2], next_exti = 0;
 uint16_t g_key_buffer[KEY_BUFFER_SIZE+1][13];
