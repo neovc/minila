@@ -1112,6 +1112,10 @@ rcc_clock_setup_2mhz(void)
 	rcc_osc_off(RCC_PLL);
 	while (rcc_is_osc_ready(RCC_PLL));
 
+	/* turn off HSI16 */
+	rcc_osc_off(RCC_HSI16);
+	while (rcc_is_osc_ready(RCC_HSI16));
+
 	flash_prefetch_disable();
 	flash_set_ws(0);
 
