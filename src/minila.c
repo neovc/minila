@@ -23,7 +23,13 @@
 #define DEFAULT_REPEAT_CNT 5 // minium is 3
 #define KEY_BUFFER_SIZE 5
 
-#define SETTING_OFFSET 0x08080010 // 0x0808000 + 0x10
+#define SETTING_OFFSET         0x08080010 // 0x0808000 + 0x10
+
+#define SETTING_CAPS_BIT       (1 << 2) // switch CAPS with CTRL
+#define SETTING_LEFT_FN_BIT    (1 << 3) // LEFT FN to SPACE
+#define SETTING_RIGHT_FN_BIT   (1 << 4) // RIGHT FN to SPACE
+#define SETTING_ESC_BIT        (1 << 5) // switch ESC with ~
+#define SETTING_BACKSPACE_BIT  (1 << 6) // switch Backspace with '\'
 
 #ifndef configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY
 #define configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY  10
@@ -112,6 +118,7 @@ typedef struct {
 uint8_t appkey_row = 12, appkey_coloum = 5; /* APP KEY matrix position */
 uint8_t lfnkey_row = 11, lfnkey_coloum = 2; /* Left FN KEY matrix position */
 uint8_t rfnkey_row = 11, rfnkey_coloum = 0; /* Right FN KEY matrix position */
+uint8_t is_left_fn_space = 0, is_right_fn_space = 0, switch_caps_ctrl = 0, switch_backspace = 0;
 
 keys g_minila_keys[11][8];
 
@@ -125,8 +132,9 @@ int is_k375s_idle(void);
 void scan_minila_keys(void);
 
 void tim_delay_1ms_or_100ms(void);
+void read_eeprom_setting(void);
+void write_eeprom_setting(void);
 
-extern const struct rcc_clock_scale rcc_hsi_configs[];
 extern unsigned __app_size__, __app_start__;
 
 uint32_t rom_app_size = 0, app_start = 0;
@@ -1155,6 +1163,30 @@ rcc_clock_setup_32mhz(void)
 	lowfreq_mode = 0;
 }
 
+void
+read_eeprom_setting(void)
+{
+	uint32_t v = MMIO32(SETTING_OFFSET);
+
+	switch_caps_ctrl = ((v & SETTING_CAPS_BIT) > 0)?1:0;
+	is_left_fn_space = ((v & SETTING_LEFT_FN_BIT) > 0)?1:0;
+	is_right_fn_space = ((v & SETTING_RIGHT_FN_BIT) > 0)?1:0;
+	switch_backspace = ((v & SETTING_BACKSPACE_BIT) > 0)?1:0;
+}
+
+void
+write_eeprom_setting(void)
+{
+	uint32_t v = 0;
+
+	if (switch_caps_ctrl) v |= SETTING_CAPS_BIT;
+	if (is_left_fn_space) v |= SETTING_LEFT_FN_BIT;
+	if (is_right_fn_space) v |= SETTING_RIGHT_FN_BIT;
+	if (switch_backspace) v |= SETTING_BACKSPACE_BIT;
+
+	eeprom_program_word(SETTING_OFFSET, v);
+}
+
 int
 main(void)
 {
@@ -1166,6 +1198,8 @@ main(void)
 	memset(&g_minila_keys, 0, sizeof(g_minila_keys));
 
 	boot_cause = get_boot_cause();
+
+	read_eeprom_setting();
 
 	/* enable IWDG before reading parameter from flash */
 	iwdg_set_period_ms(3000); /* 3s */
