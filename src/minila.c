@@ -162,6 +162,7 @@ void idle_cmd(int argc, char **argv);
 void debug_cmd(int argc, char **argv);
 void scan_cmd(int argc, char **argv);
 void eeprom_cmd(int argc, char **argv);
+void minila_cmd(int argc, char **argv);
 
 static void
 setup_usart1(void)
@@ -391,6 +392,10 @@ const command_t gosh_cmds[] = {
 	{
 		.name = "eeprom",
 		.handler = eeprom_cmd,
+	},
+	{
+		.name = "minila",
+		.handler = minila_cmd,
 	},
 	{
 		.name = "test",
@@ -819,17 +824,114 @@ check_appkey(void)
 }
 
 void
-scan_minila_keys(void)
+handle_minila_keys(uint8_t repeat)
 {
-	uint8_t i, j, k;
-	uint8_t v, m;
+	uint8_t i, j, m;
 	uint16_t k375s_output[13];
-	uint8_t is_lfn = 0, is_rfn = 0, is_appkey = 0, changed = 0, key_cnt = 0;
+	uint8_t is_lfn = 0, is_rfn = 0, is_appkey = 0, key_cnt = 0;
 	uint8_t *matrix;
 
 	static uint8_t appkey_row = 10, appkey_coloum = 5; /* APP KEY matrix position */
 	static uint8_t lfnkey_row = 9, lfnkey_coloum = 2; /* Left FN KEY matrix position */
 	static uint8_t rfnkey_row = 9, rfnkey_coloum = 0; /* Right FN KEY matrix position */
+
+	is_appkey = (g_minila_keys[appkey_row][appkey_coloum].onoff == KEY_PRESSED);
+	is_lfn = (g_minila_keys[lfnkey_row][lfnkey_coloum].onoff == KEY_PRESSED);
+	is_rfn = (g_minila_keys[rfnkey_row][rfnkey_coloum].onoff == KEY_PRESSED);
+
+	if (is_appkey) {
+		/* check appkey status */
+		if (check_appkey()) {
+			/* app key handled */
+			key_repeated = 0;
+			return;
+		}
+	} else if (is_lfn || is_rfn) {
+		/* fn pressed */
+	}
+
+	key_repeated = 0;
+	/* wait previous key processed */
+	delay_us(31 * 100); /* 100us for 32M hz */
+
+#define K375S_FN          0x89
+#define K375S_CTRL        0x5B
+#define K375S_CAPS        0x94
+#define K375S_ESCAPE      0x27
+#define K375S_GRAVE       0x18
+#define K375S_BACKSPACE   0x73
+#define K375S_BACKSLASH   0x62
+#define K375S_SPACE       0xAD
+
+	/* prepare new key matrix */
+	key_cnt = 0;
+	memset(k375s_output, 0, sizeof(k375s_output));
+	if ((is_lfn && (is_left_fn_space == 0)) || (is_rfn && is_right_fn_space == 0)) /* uses FN matrix */
+		matrix = (uint8_t *) (&mr_fn_minila_k375s[0][0]);
+	else
+		matrix = (uint8_t *) (&mr_minila_k375s[0][0]);
+	/* check minila key onoff with last_onoff */
+	for (i = 0; i < 11; i ++) {
+		for (j = 0; j < 8; j ++) {
+			if (g_minila_keys[i][j].onoff == KEY_PRESSED) {
+				m = matrix[i*8+j];
+
+				if (m && (m != K375S_FN)) { // found match and ignore FN
+					key_cnt ++;
+					if (switch_caps_ctrl) {
+						if (m == K375S_CTRL)
+							m = K375S_CAPS;
+						else if (m == K375S_CAPS)
+							m = K375S_CTRL;
+					} else if (switch_backspace) {
+						if (m == K375S_BACKSPACE)
+							m = K375S_BACKSLASH;
+						else if (m == K375S_BACKSLASH)
+							m = K375S_BACKSPACE;
+					} else if (switch_escape && (m == K375S_ESCAPE)) {
+						m = K375S_GRAVE;
+					}
+
+					if (debug_mode) printf("%d-%d pressed, m=0x%x\n", i, j, m);
+					k375s_output[(m&0xf)-1] |= (1 << (10 - ((m>>4)&0xf)));
+				}
+			}
+		}
+	}
+
+	if ((is_lfn && (is_left_fn_space == 1)) || (is_rfn && is_right_fn_space == 1)) {
+		key_cnt ++;
+		k375s_output[(K375S_SPACE&0xf)-1] |= 1 << (10 - ((K375S_SPACE>>4)&0xf));
+	}
+
+	if ((is_lfn && is_rfn) || is_appkey){
+		/* both fn are pressed or appkey pressed */
+		/* PRESS FN of K375s */
+		key_cnt ++;
+		k375s_output[(K375S_FN&0xf)-1] |= 1 << (10 - ((K375S_FN>>4)&0xf));
+	}
+
+	if (key_cnt) {
+		if (debug_mode) printf("total #%d/%d/%d key pressed\n", key_cnt, g_key_idx, g_key_cnt);
+		compile_k375s_matrix(&(k375s_output[0]));
+
+		if (is_k375s_idle())
+			pulldown_all_k375s_write_pins();
+
+		key_press_cnt = DEFAULT_REPEAT_CNT;
+		key_press_pin = 0;
+		key_pressed = 1;
+		key_repeated = repeat;
+
+		setup_exti_interrupts();
+	}
+}
+
+void
+scan_minila_keys(void)
+{
+	uint8_t i, j, k, v;
+	uint8_t changed = 0, key_cnt = 0;
 
 	for (k = 0; k <= DEFAULT_REPEAT_CNT; k ++) {
 		pullup_all_minila_lines();
@@ -884,100 +986,48 @@ scan_minila_keys(void)
 		return;
 	}
 
-	if (changed == 0) /* no key release or released */
+	if (changed == 0) /* no new key pressed or released */
 		return;
 
-	is_appkey = (g_minila_keys[appkey_row][appkey_coloum].onoff == KEY_PRESSED);
-	is_lfn = (g_minila_keys[lfnkey_row][lfnkey_coloum].onoff == KEY_PRESSED);
-	is_rfn = (g_minila_keys[rfnkey_row][rfnkey_coloum].onoff == KEY_PRESSED);
+	handle_minila_keys(1);
+}
 
-	if (is_appkey) {
-		/* check appkey status */
-		if (check_appkey()) {
-			/* app key handled */
-			key_repeated = 0;
-			return;
-		}
-	} else if (is_lfn || is_rfn) {
-		/* fn pressed */
+void
+minila_cmd(int argc, char **argv)
+{
+	int i, j;
+	memset(&g_minila_keys, 0, sizeof(g_minila_keys));
+
+	if (argc >= 3) {
+		i = atoi(argv[1]);
+		j = atoi(argv[2]);
+		g_minila_keys[i][j].onoff = KEY_PRESSED;
 	}
 
-	key_repeated = 0;
-	/* wait previous key processed */
-	delay_us(31 * 100); /* 100us for 32M hz */
-
-#define K375S_FN          0x89
-#define K375S_CTRL        0x5B
-#define K375S_CAPS        0x94
-#define K375S_ESCAPE      0x27
-#define K375S_GRAVE       0x18
-#define K375S_BACKSPACE   0x73
-#define K375S_BACKSLASH   0x62
-#define K375S_SPACE       0xAD
-
-	/* prepare new key matrix */
-	key_cnt = 0;
-	memset(k375s_output, 0, sizeof(k375s_output));
-		ignore_fn_app_key = is_left_fn_space = is_right_fn_space = switch_caps_ctrl = switch_backspace = switch_escape = 0;
-	if ((is_lfn && (is_left_fn_space == 0)) || (is_rfn && is_right_fn_space == 0)) /* uses FN matrix */
-		matrix = (uint8_t *) (&mr_fn_minila_k375s[0][0]);
-	else
-		matrix = (uint8_t *) (&mr_minila_k375s[0][0]);
-	/* check minila key onoff with last_onoff */
-	for (i = 0; i < 11; i ++) {
-		for (j = 0; j < 8; j ++) {
-			if (g_minila_keys[i][j].onoff == KEY_PRESSED) {
-				m = matrix[i*11+j];
-
-				if (m && (m != K375S_FN)) { // found match and ignore FN
-					key_cnt ++;
-					if (switch_caps_ctrl) {
-						if (m == K375S_CTRL)
-							m = K375S_CAPS;
-						else if (m == K375S_CAPS)
-							m = K375S_CTRL;
-					} else if (switch_backspace) {
-						if (m == K375S_BACKSPACE)
-							m = K375S_BACKSLASH;
-						else if (m == K375S_BACKSLASH)
-							m = K375S_BACKSPACE;
-					} else if (switch_escape && (m == K375S_ESCAPE)) {
-						m = K375S_GRAVE;
-					}
-
-					if (debug_mode) printf("%d-%d pressed, m=0x%x\n", i, j, m);
-					k375s_output[(m&0xf)-1] |= (1 << (10 - ((m>>4)&0xf)));
-				}
-			}
-		}
+	if (argc >= 5) {
+		i = atoi(argv[3]);
+		j = atoi(argv[4]);
+		g_minila_keys[i][j].onoff = KEY_PRESSED;
 	}
 
-	if ((is_lfn && (is_left_fn_space == 1)) || (is_rfn && is_right_fn_space == 1)) {
-		key_cnt ++;
-		k375s_output[(K375S_SPACE&0xf)-1] |= 1 << (10 - ((K375S_SPACE>>4)&0xf));
+	if (argc >= 7) {
+		i = atoi(argv[5]);
+		j = atoi(argv[6]);
+		g_minila_keys[i][j].onoff = KEY_PRESSED;
 	}
 
-	if ((is_lfn && is_rfn) || is_appkey){
-		/* both fn are pressed or appkey pressed */
-		/* PRESS FN of K375s */
-		key_cnt ++;
-		k375s_output[(K375S_FN&0xf)-1] |= 1 << (10 - ((K375S_FN>>4)&0xf));
+	if (argc >= 9) {
+		i = atoi(argv[7]);
+		j = atoi(argv[8]);
+		g_minila_keys[i][j].onoff = KEY_PRESSED;
 	}
 
-	if (key_cnt) {
-		if (debug_mode) printf("total #%d/%d/%d key pressed\n", key_cnt, g_key_idx, g_key_cnt);
-		compile_k375s_matrix(&(k375s_output[0]));
-
-		if (is_k375s_idle())
-			pulldown_all_k375s_write_pins();
-
-		key_press_cnt = DEFAULT_REPEAT_CNT;
-		key_press_pin = 0;
-		key_pressed = 1;
-		key_repeated = 1;
-
-		setup_exti_interrupts();
+	if (argc >= 11) {
+		i = atoi(argv[9]);
+		j = atoi(argv[10]);
+		g_minila_keys[i][j].onoff = KEY_PRESSED;
 	}
+	handle_minila_keys(0);
 }
 
 static const uint32_t
