@@ -132,6 +132,8 @@ void scan_minila_keys(void);
 void tim_delay_1ms_or_100ms(void);
 void read_eeprom_setting(void);
 void write_eeprom_setting(void);
+void rcc_clock_setup_32mhz(void);
+void rcc_clock_setup_2mhz(void);
 
 extern unsigned __app_size__, __app_start__;
 
@@ -150,7 +152,7 @@ uint8_t get_boot_cause(void);
 
 uint8_t debug_mode = 0;
 uint8_t lowfreq_mode = 0;
-int minila_scan_loops = 0;
+int minila_scan_loops = 0, minila_idle_loop = 0;
 volatile uint8_t key_repeated = 0;
 
 #define MAX_ARGS 16
@@ -491,7 +493,12 @@ minila_handler(void)
 				scan_minila_keys();
 			}
 		}
+#define MINILA_MAX_IDLE_LOOP   (10 * 60 * 1000) // 10 minutes
 		tim_delay_1ms_or_100ms();
+		if ((minila_idle_loop > MINILA_MAX_IDLE_LOOP) && lowfreq_mode == 0) {
+			console_puts("LOWFREQ MODE\n");
+			rcc_clock_setup_2mhz();
+		}
 		if (feed_iwdg)
 			iwdg_reset(); /* feed iwdg, reset IWDG */
 	}
@@ -988,13 +995,20 @@ scan_minila_keys(void)
 	}
 
 	if (key_cnt == 0) {
+		minila_idle_loop ++;
 		key_repeated = 0;
 		return;
 	}
 
+	minila_idle_loop = 0;
+
 	if (changed == 0) /* no new key pressed or released */
 		return;
 
+	if (lowfreq_mode) {
+		console_puts("NORMAL MODE\n");
+		rcc_clock_setup_32mhz();
+	}
 	handle_minila_keys(1);
 }
 
