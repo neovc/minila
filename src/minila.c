@@ -25,10 +25,11 @@
 
 #define SETTING_OFFSET         0x08080010 // 0x0808000 + 0x10
 
+#define SETTING_FN_APP_BIT     (1 << 1) // ignore fn & app key
 #define SETTING_CAPS_BIT       (1 << 2) // switch CAPS with CTRL
 #define SETTING_LEFT_FN_BIT    (1 << 3) // LEFT FN to SPACE
 #define SETTING_RIGHT_FN_BIT   (1 << 4) // RIGHT FN to SPACE
-#define SETTING_ESC_BIT        (1 << 5) // switch ESC with ~
+#define SETTING_ESCAPE_BIT     (1 << 5) // switch ESC with ~
 #define SETTING_BACKSPACE_BIT  (1 << 6) // switch Backspace with '\'
 
 #ifndef configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY
@@ -66,8 +67,6 @@ mr_fn_minila_k375s[11][8] =
 	{0x89, 0x0, 0x89, 0x3C, 0x0, 0x4C, 0x0, 0x0},
 	{0x7A, 0x73, 0x62, 0x0, 0x53, 0x0, 0x34, 0x0},
 };
-
-#define K375S_FN 0x89
 
 typedef struct {
        uint32_t gpio, pin;
@@ -115,10 +114,7 @@ typedef struct {
 	uint8_t last_onoff, changed;
 } keys;
 
-uint8_t appkey_row = 12, appkey_coloum = 5; /* APP KEY matrix position */
-uint8_t lfnkey_row = 11, lfnkey_coloum = 2; /* Left FN KEY matrix position */
-uint8_t rfnkey_row = 11, rfnkey_coloum = 0; /* Right FN KEY matrix position */
-uint8_t is_left_fn_space = 0, is_right_fn_space = 0, switch_caps_ctrl = 0, switch_backspace = 0;
+uint8_t ignore_fn_app_key = 0, is_left_fn_space = 0, is_right_fn_space = 0, switch_caps_ctrl = 0, switch_backspace = 0, switch_escape = 0;
 
 keys g_minila_keys[11][8];
 
@@ -784,6 +780,44 @@ delay_us(int k)
 		__asm__ volatile("nop");
 }
 
+int
+check_appkey(void)
+{
+	int update_setting = 0;
+
+	/* check appkey status */
+	/* handle appkey + '0' '1' ~ '6' here */
+	if (g_minila_keys[1][7].onoff == KEY_PRESSED) {/* '1' */
+		ignore_fn_app_key = 1 - ignore_fn_app_key;
+		update_setting = 1;
+	} else if (g_minila_keys[2][7].onoff == KEY_PRESSED) {/* '2' */
+		/* switch caps with control */
+		switch_caps_ctrl = 1 - switch_caps_ctrl;
+		update_setting = 1;
+	} else if (g_minila_keys[3][7].onoff == KEY_PRESSED) {/* '3' */
+		/* switch left fn with space */
+		is_left_fn_space = 1 - is_left_fn_space;
+		update_setting = 1;
+	} else if (g_minila_keys[4][7].onoff == KEY_PRESSED) {/* '4' */
+		/* switch right fn with space */
+		is_right_fn_space = 1 - is_right_fn_space;
+		update_setting = 1;
+	} else if (g_minila_keys[3][6].onoff == KEY_PRESSED) {/* '5' */
+		switch_escape = 1 - switch_escape;
+		update_setting = 1;
+	} else if (g_minila_keys[4][6].onoff == KEY_PRESSED) {/* '6' */
+		switch_backspace = 1 - switch_backspace;
+		update_setting = 1;
+	} else if (g_minila_keys[8][7].onoff == KEY_PRESSED) {/* '0' */
+		/* reset all settings */
+		ignore_fn_app_key = is_left_fn_space = is_right_fn_space = switch_caps_ctrl = switch_backspace = switch_escape = 0;
+		update_setting = 1;
+	}
+	if (update_setting)
+		write_eeprom_setting();
+	return update_setting;
+}
+
 void
 scan_minila_keys(void)
 {
@@ -791,6 +825,10 @@ scan_minila_keys(void)
 	uint8_t v, m;
 	uint16_t k375s_output[13];
 	uint8_t is_lfn = 0, is_rfn = 0, is_appkey = 0, changed = 0, key_cnt = 0;
+
+	static uint8_t appkey_row = 10, appkey_coloum = 5; /* APP KEY matrix position */
+	static uint8_t lfnkey_row = 9, lfnkey_coloum = 2; /* Left FN KEY matrix position */
+	static uint8_t rfnkey_row = 9, rfnkey_coloum = 0; /* Right FN KEY matrix position */
 
 	for (k = 0; k <= DEFAULT_REPEAT_CNT; k ++) {
 		pullup_all_minila_lines();
@@ -845,23 +883,35 @@ scan_minila_keys(void)
 		return;
 	}
 
+	if (changed == 0) /* no key release or released */
+		return;
+
 	is_appkey = (g_minila_keys[appkey_row][appkey_coloum].onoff == KEY_PRESSED);
 	is_lfn = (g_minila_keys[lfnkey_row][lfnkey_coloum].onoff == KEY_PRESSED);
 	is_rfn = (g_minila_keys[rfnkey_row][rfnkey_coloum].onoff == KEY_PRESSED);
 
 	if (is_appkey) {
 		/* check appkey status */
-		/* handle appkey + '1' ~ '6' here */
+		if (check_appkey()) {
+			/* app key handle */
+			key_repeated = 0;
+			return;
+		}
 	} else if (is_lfn || is_rfn) {
 		/* fn pressed */
 	}
 
-	if (changed == 0) /* no key release or released */
-		return;
-
 	key_repeated = 0;
 	/* wait previous key processed */
 	delay_us(31 * 100); /* 100us for 32M hz */
+
+#define K375S_FN          0x89
+#define K375S_CTRL        0x5B
+#define K375S_CAPS        0x94
+#define K375S_ESCAPE      0x27
+#define K375S_GRAVE       0x18
+#define K375S_BACKSPACE   0x73
+#define K375S_BACKSLASH   0x62
 
 	/* prepare new key matrix */
 	key_cnt = 0;
@@ -1227,9 +1277,11 @@ read_eeprom_setting(void)
 {
 	uint32_t v = MMIO32(SETTING_OFFSET);
 
+	ignore_fn_app_key = ((v & SETTING_FN_APP_BIT) > 0)?1:0;
 	switch_caps_ctrl = ((v & SETTING_CAPS_BIT) > 0)?1:0;
 	is_left_fn_space = ((v & SETTING_LEFT_FN_BIT) > 0)?1:0;
 	is_right_fn_space = ((v & SETTING_RIGHT_FN_BIT) > 0)?1:0;
+	switch_escape = ((v & SETTING_ESCAPE_BIT) > 0)?1:0;
 	switch_backspace = ((v & SETTING_BACKSPACE_BIT) > 0)?1:0;
 }
 
@@ -1238,9 +1290,11 @@ write_eeprom_setting(void)
 {
 	uint32_t v = 0;
 
+	if (ignore_fn_app_key) v |= SETTING_FN_APP_BIT;
 	if (switch_caps_ctrl) v |= SETTING_CAPS_BIT;
 	if (is_left_fn_space) v |= SETTING_LEFT_FN_BIT;
 	if (is_right_fn_space) v |= SETTING_RIGHT_FN_BIT;
+	if (switch_escape) v |= SETTING_ESCAPE_BIT;
 	if (switch_backspace) v |= SETTING_BACKSPACE_BIT;
 
 	eeprom_program_word(SETTING_OFFSET, v);
