@@ -153,8 +153,9 @@ uint8_t get_boot_cause(void);
 uint8_t debug_mode = 0;
 uint8_t lowfreq_mode = 0;
 int minila_scan_loops = 0;
+volatile uint8_t key_repeated = 0;
 
-#define MAX_ARGS 10
+#define MAX_ARGS 16
 #define USART_CONSOLE USART1
 
 #define IRQ2NVIC_PRIOR(x)        ((x)<<4)
@@ -243,7 +244,7 @@ _putchar(const char c)
  * the failure semantics.
  */
 
-#define RECV_BUF_SIZE	32		/* Arbitrary buffer size */
+#define RECV_BUF_SIZE	64		/* Arbitrary buffer size */
 char usart_rx_buf[RECV_BUF_SIZE];
 volatile int recv_ndx_nxt = 0;		/* Next place to store */
 volatile int recv_ndx_cur = 0;		/* Next place to read */
@@ -654,6 +655,18 @@ test_cmd(int argc, char **argv)
 			j = atoi(argv[6]);
 			k375s_output[i-1] |= (1 << (j-14));
 		}
+
+		if (argc >= 9) {
+			i = atoi(argv[7]);
+			j = atoi(argv[8]);
+			k375s_output[i-1] |= (1 << (j-14));
+		}
+
+		if (argc >= 11) {
+			i = atoi(argv[9]);
+			j = atoi(argv[10]);
+			k375s_output[i-1] |= (1 << (j-14));
+		}
 	} else {
 		k375s_output[4] = (1 << 8); /* 'M' */
 	}
@@ -711,6 +724,22 @@ key_cmd(int argc, char **argv)
 		append_global_keys(k375s_output);
 	}
 
+	if (argc >= 9) {
+		i = atoi(argv[7]);
+		j = atoi(argv[8]);
+		memset(k375s_output, 0, sizeof(k375s_output));
+		k375s_output[i-1] |= (1 << (j-14));
+		append_global_keys(k375s_output);
+	}
+
+	if (argc >= 11) {
+		i = atoi(argv[9]);
+		j = atoi(argv[10]);
+		memset(k375s_output, 0, sizeof(k375s_output));
+		k375s_output[i-1] |= (1 << (j-14));
+		append_global_keys(k375s_output);
+	}
+
 	send_k375s_key();
 }
 
@@ -761,7 +790,7 @@ scan_minila_keys(void)
 	uint8_t i, j, k;
 	uint8_t v, m;
 	uint16_t k375s_output[13];
-	uint8_t is_lfn = 0, is_rfn = 0, is_appkey = 0, changed = 0;
+	uint8_t is_lfn = 0, is_rfn = 0, is_appkey = 0, changed = 0, key_cnt = 0;
 
 	for (k = 0; k <= DEFAULT_REPEAT_CNT; k ++) {
 		pullup_all_minila_lines();
@@ -795,18 +824,25 @@ scan_minila_keys(void)
 					/* last round */
 					if (g_minila_keys[i][j].debounce >= DEFAULT_REPEAT_CNT) {
 					       /* confirmed */
-						g_minila_keys[i][j].changed = (g_minila_keys[i][j].last_onoff != g_minila_keys[i][j].onoff);
+						if (g_minila_keys[i][j].last_onoff != g_minila_keys[i][j].onoff)
+							changed ++;
 						g_minila_keys[i][j].last_onoff = g_minila_keys[i][j].onoff;
 					} else {
 						/* restore previous onoff */
-						g_minila_keys[i][j].changed = 0;
 						g_minila_keys[i][j].onoff = g_minila_keys[i][j].last_onoff;
 					}
+					if (g_minila_keys[i][j].onoff == KEY_PRESSED)
+						key_cnt ++;
 					g_minila_keys[i][j].debounce = 0;
 				}
 			}
 			delay_us(31 * 2); /* 2us for 32M hz */
 		}
+	}
+
+	if (key_cnt == 0) {
+		key_repeated = 0;
+		return;
 	}
 
 	is_appkey = (g_minila_keys[appkey_row][appkey_coloum].onoff == KEY_PRESSED);
@@ -820,6 +856,15 @@ scan_minila_keys(void)
 		/* fn pressed */
 	}
 
+	if (changed == 0) /* no key release or released */
+		return;
+
+	key_repeated = 0;
+	/* wait previous key processed */
+	delay_us(31 * 100); /* 100us for 32M hz */
+
+	/* prepare new key matrix */
+	key_cnt = 0;
 	memset(k375s_output, 0, sizeof(k375s_output));
 	/* check minila key onoff with last_onoff */
 	for (i = 0; i < 11; i ++) {
@@ -831,7 +876,7 @@ scan_minila_keys(void)
 					m = mr_minila_k375s[i][j];
 
 				if (m && (m != K375S_FN)) { // found match and ignore FN
-					changed ++;
+					key_cnt ++;
 					if (debug_mode) printf("%d-%d pressed, m=0x%x\n", i, j, m);
 					k375s_output[(m&0xf)-1] |= (1 << (10 - ((m>>4)&0xf)));
 				}
@@ -842,14 +887,23 @@ scan_minila_keys(void)
 	if (is_lfn && is_rfn) {
 		/* both fn are pressed */
 		/* PRESS FN of K375s */
-		changed ++;
+		key_cnt ++;
 		k375s_output[(K375S_FN&0xf)-1] |= 1 << (10 - ((K375S_FN>>4)&0xf));
 	}
 
-	if (changed) {
-		append_global_keys(k375s_output);
-		if (debug_mode) printf("total #%d/%d/%d key pressed\n", changed, g_key_idx, g_key_cnt);
-		send_k375s_key();
+	if (key_cnt) {
+		if (debug_mode) printf("total #%d/%d/%d key pressed\n", key_cnt, g_key_idx, g_key_cnt);
+		compile_k375s_matrix(&(k375s_output[0]));
+
+		if (is_k375s_idle())
+			pulldown_all_k375s_write_pins();
+
+		key_press_cnt = DEFAULT_REPEAT_CNT;
+		key_press_pin = 0;
+		key_pressed = 1;
+		key_repeated = 1;
+
+		setup_exti_interrupts();
 	}
 }
 
@@ -946,7 +1000,8 @@ exti2_3_isr(void)
 			send_k375s_key();
 		} else {
 			key_press_pin = 12; /* next exti is EXIT15 */
-			key_press_cnt --;
+			if (key_repeated == 0)
+				key_press_cnt --;
 			exti_enable_request(exti_array[key_press_pin]);
 		}
 	}
