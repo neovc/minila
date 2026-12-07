@@ -18,6 +18,8 @@
 #include <libopencm3/stm32/timer.h>
 #include <libopencm3/stm32/usart.h>
 
+#include <conf_minila.h>
+
 #include "keyboard.h"
 
 #define DEFAULT_REPEAT_CNT 5 // minium is 3
@@ -156,13 +158,15 @@ volatile uint8_t key_repeated = 0;
 
 #define IRQ2NVIC_PRIOR(x)        ((x)<<4)
 void help_cmd(int argc, char **argv);
+void idle_cmd(int argc, char **argv);
+void scan_cmd(int argc, char **argv);
+#ifndef MINILA_RELEASE
+void eeprom_cmd(int argc, char **argv);
 void test_cmd(int argc, char **argv);
 void key_cmd(int argc, char **argv);
-void idle_cmd(int argc, char **argv);
 void debug_cmd(int argc, char **argv);
-void scan_cmd(int argc, char **argv);
-void eeprom_cmd(int argc, char **argv);
 void minila_cmd(int argc, char **argv);
+#endif
 
 static void
 setup_usart1(void)
@@ -389,6 +393,7 @@ const command_t gosh_cmds[] = {
 		.name = "scan",
 		.handler = scan_cmd,
 	},
+#ifndef MINILA_RELEASE
 	{
 		.name = "eeprom",
 		.handler = eeprom_cmd,
@@ -406,12 +411,13 @@ const command_t gosh_cmds[] = {
 		.handler = key_cmd,
 	},
 	{
-		.name = "idle",
-		.handler = idle_cmd,
-	},
-	{
 		.name = "debug",
 		.handler = debug_cmd,
+	},
+#endif
+	{
+		.name = "idle",
+		.handler = idle_cmd,
 	},
 	{
 		.name = "reset",
@@ -1396,7 +1402,9 @@ main(void)
 	rom_app_size = (uint32_t) (&__app_size__);
 	app_start = (uint32_t) (&__app_start__);
 
+#ifndef MINILA_RELEASE
 	check_bin_file(app_start, rom_app_size, &calc_crc, &orig_crc);
+#endif
 
 	minila_handler();
 }

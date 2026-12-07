@@ -44,6 +44,7 @@ def options(ctx):
     ctx.add_option('--arch', action='store', default='cortex-m0plus', help='MCU arch')
     ctx.add_option('--toolchain', action='store', default='arm-none-eabi-', help='Set toolchain prefix')
     ctx.add_option('--update', action='store_true', help='Update libopencm3 source')
+    ctx.add_option('--release', action='store_true', help='Build release binary')
 
 def configure(ctx):
     ctx.env.CC = ctx.options.toolchain + "gcc"
@@ -63,7 +64,7 @@ def configure(ctx):
 
     ctx.env.append_unique('LDFLAGS', ['--specs=nano.specs', '-Wl,--start-group', '-lc', '-lgcc', '-lnosys', '-Wl,--end-group', '-lm'])
 
-    ctx.env.append_unique('INCLUDES', ['../rtos/include', '../src', '../libopencm3/include'])
+    ctx.env.append_unique('INCLUDES', ['../rtos/include', 'include', '../src', '../libopencm3/include'])
 
     # FreeRTOS
     # ctx.env.append_unique('FILES', ['rtos/*.c'])
@@ -71,6 +72,12 @@ def configure(ctx):
     ctx.env.append_unique('FILES', ['src/minila.c'])
 
     ctx.env.append_unique('LINKFLAGS', ['-T' + cwd + '/flash.ld', '-Wl,-Map=flash.map'])
+
+    if ctx.options.release == True:
+        ctx.define('MINILA_RELEASE', 1)
+
+    # Save config to header file
+    ctx.write_config_header('include/conf_minila.h', top=True)
 
     if ctx.options.update == True or not os.path.exists('libopencm3/lib/libopencm3_stm32l0.a'):
         update_libopencm3()
