@@ -27,7 +27,7 @@
 
 #define SETTING_OFFSET         0x08080010 // 0x0808000 + 0x10
 
-#define SETTING_FN_APP_BIT     (1 << 1) // ignore fn & app key
+#define SETTING_WIN_APP_BIT     (1 << 1) // ignore fn & app key
 #define SETTING_CAPS_BIT       (1 << 2) // switch CAPS with CTRL
 #define SETTING_LEFT_FN_BIT    (1 << 3) // LEFT FN to SPACE
 #define SETTING_RIGHT_FN_BIT   (1 << 4) // RIGHT FN to SPACE
@@ -116,7 +116,7 @@ typedef struct {
 	uint8_t last_onoff, changed;
 } keys;
 
-uint8_t ignore_fn_app_key = 0, is_left_fn_space = 0, is_right_fn_space = 0, switch_caps_ctrl = 0, switch_backspace = 0, switch_escape = 0;
+uint8_t ignore_win_app_key = 0, is_left_fn_space = 0, is_right_fn_space = 0, switch_caps_ctrl = 0, switch_backspace = 0, switch_escape = 0;
 
 keys g_minila_keys[11][8];
 
@@ -814,7 +814,7 @@ check_appkey(void)
 	/* check appkey status */
 	/* handle appkey + '0' '1' ~ '6' here */
 	if (g_minila_keys[1][7].onoff == KEY_PRESSED) {/* '1' */
-		ignore_fn_app_key = 1 - ignore_fn_app_key;
+		ignore_win_app_key = 1 - ignore_win_app_key;
 		update_setting = 1;
 	} else if (g_minila_keys[2][7].onoff == KEY_PRESSED) {/* '2' */
 		/* switch caps with control */
@@ -836,7 +836,7 @@ check_appkey(void)
 		update_setting = 1;
 	} else if (g_minila_keys[8][7].onoff == KEY_PRESSED) {/* '0' */
 		/* reset all settings */
-		ignore_fn_app_key = is_left_fn_space = is_right_fn_space = switch_caps_ctrl = switch_backspace = switch_escape = 0;
+		ignore_win_app_key = is_left_fn_space = is_right_fn_space = switch_caps_ctrl = switch_backspace = switch_escape = 0;
 		update_setting = 1;
 	}
 	if (update_setting)
@@ -883,6 +883,7 @@ handle_minila_keys(uint8_t repeat)
 #define K375S_BACKSPACE   0x73
 #define K375S_BACKSLASH   0x62
 #define K375S_SPACE       0xAD
+#define K375S_LEFT_WIN    0x7A
 
 	/* prepare new key matrix */
 	key_cnt = 0;
@@ -916,6 +917,8 @@ handle_minila_keys(uint8_t repeat)
 					if (switch_escape && (m == K375S_ESCAPE))
 						m = K375S_GRAVE;
 
+					if (ignore_win_app_key && m == K375S_LEFT_WIN)
+						continue;
 #ifndef MINILA_RELEASE
 					if (debug_mode) printf("%d-%d pressed, m=0x%x\n", i, j, m);
 #endif
@@ -1452,7 +1455,7 @@ read_eeprom_setting(void)
 {
 	uint32_t v = MMIO32(SETTING_OFFSET);
 
-	ignore_fn_app_key = ((v & SETTING_FN_APP_BIT) > 0)?1:0;
+	ignore_win_app_key = ((v & SETTING_WIN_APP_BIT) > 0)?1:0;
 	switch_caps_ctrl = ((v & SETTING_CAPS_BIT) > 0)?1:0;
 	is_left_fn_space = ((v & SETTING_LEFT_FN_BIT) > 0)?1:0;
 	is_right_fn_space = ((v & SETTING_RIGHT_FN_BIT) > 0)?1:0;
@@ -1465,7 +1468,7 @@ write_eeprom_setting(void)
 {
 	uint32_t v = 0;
 
-	if (ignore_fn_app_key) v |= SETTING_FN_APP_BIT;
+	if (ignore_win_app_key) v |= SETTING_WIN_APP_BIT;
 	if (switch_caps_ctrl) v |= SETTING_CAPS_BIT;
 	if (is_left_fn_space) v |= SETTING_LEFT_FN_BIT;
 	if (is_right_fn_space) v |= SETTING_RIGHT_FN_BIT;
