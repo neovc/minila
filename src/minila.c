@@ -916,7 +916,9 @@ handle_minila_keys(uint8_t repeat)
 					if (switch_escape && (m == K375S_ESCAPE))
 						m = K375S_GRAVE;
 
+#ifndef MINILA_RELEASE
 					if (debug_mode) printf("%d-%d pressed, m=0x%x\n", i, j, m);
+#endif
 					k375s_output[(m&0xf)-1] |= (1 << (10 - ((m>>4)&0xf)));
 				}
 			}
@@ -936,7 +938,9 @@ handle_minila_keys(uint8_t repeat)
 	}
 
 	if (key_cnt) {
+#ifndef MINILA_RELEASE
 		if (debug_mode) printf("total #%d/%d/%d key pressed\n", key_cnt, g_key_idx, g_key_cnt);
+#endif
 		compile_k375s_matrix(&(k375s_output[0]));
 
 		if (is_k375s_idle())
