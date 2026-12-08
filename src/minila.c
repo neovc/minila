@@ -673,53 +673,42 @@ test_cmd(int argc, char **argv)
 	memset(k375s_output, 0, 13 * sizeof(uint16_t));
 
 	key_pressed = 0;
+	if (argc < 3)
+		return;
+
 	if (argc >= 3) {
 		i = atoi(argv[1]);
 		j = atoi(argv[2]);
 		k375s_output[i-1] |= (1 << (j-14));
-		if (argc >= 5) {
-			i = atoi(argv[3]);
-			j = atoi(argv[4]);
-			k375s_output[i-1] |= (1 << (j-14));
-		}
-
-		if (argc >= 7) {
-			i = atoi(argv[5]);
-			j = atoi(argv[6]);
-			k375s_output[i-1] |= (1 << (j-14));
-		}
-
-		if (argc >= 9) {
-			i = atoi(argv[7]);
-			j = atoi(argv[8]);
-			k375s_output[i-1] |= (1 << (j-14));
-		}
-
-		if (argc >= 11) {
-			i = atoi(argv[9]);
-			j = atoi(argv[10]);
-			k375s_output[i-1] |= (1 << (j-14));
-		}
-	} else {
-		k375s_output[4] = (1 << 8); /* 'M' */
 	}
 
-#if 1
+	if (argc >= 5) {
+		i = atoi(argv[3]);
+		j = atoi(argv[4]);
+		k375s_output[i-1] |= (1 << (j-14));
+	}
+
+	if (argc >= 7) {
+		i = atoi(argv[5]);
+		j = atoi(argv[6]);
+		k375s_output[i-1] |= (1 << (j-14));
+	}
+
+	if (argc >= 9) {
+		i = atoi(argv[7]);
+		j = atoi(argv[8]);
+		k375s_output[i-1] |= (1 << (j-14));
+	}
+
+	if (argc >= 11) {
+		i = atoi(argv[9]);
+		j = atoi(argv[10]);
+		k375s_output[i-1] |= (1 << (j-14));
+	}
+
 	append_global_keys(k375s_output);
 
 	send_k375s_key();
-#else
-	compile_k375s_matrix(k375s_output);
-
-	if (is_k375s_idle())
-		pulldown_all_k375s_write_pins();
-
-	key_press_cnt = DEFAULT_REPEAT_CNT;
-	key_press_pin = 0;
-	key_pressed = 1;
-
-	setup_exti_interrupts();
-#endif
 }
 
 void
