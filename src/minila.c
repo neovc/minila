@@ -899,7 +899,6 @@ handle_minila_keys(uint8_t repeat)
 				m = matrix[i*8+j];
 
 				if (m && (m != K375S_FN)) { // found match and ignore FN
-					key_cnt ++;
 					if (switch_caps_ctrl) {
 						if (m == K375S_CTRL)
 							m = K375S_CAPS;
@@ -922,6 +921,7 @@ handle_minila_keys(uint8_t repeat)
 #ifndef MINILA_RELEASE
 					if (debug_mode) printf("%d-%d pressed, m=0x%x\n", i, j, m);
 #endif
+					key_cnt ++;
 					k375s_output[(m&0xf)-1] |= (1 << (10 - ((m>>4)&0xf)));
 				}
 			}
