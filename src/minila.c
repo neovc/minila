@@ -134,6 +134,8 @@ void read_eeprom_setting(void);
 void write_eeprom_setting(void);
 void rcc_clock_setup_32mhz(void);
 void rcc_clock_setup_2mhz(void);
+void switchto_2mhz(void);
+void switchto_32mhz(void);
 
 extern unsigned __app_size__, __app_start__;
 
@@ -163,6 +165,7 @@ void help_cmd(int argc, char **argv);
 void idle_cmd(int argc, char **argv);
 void scan_cmd(int argc, char **argv);
 #ifndef MINILA_RELEASE
+void lowmode_cmd(int argc, char **argv);
 void eeprom_cmd(int argc, char **argv);
 void test_cmd(int argc, char **argv);
 void key_cmd(int argc, char **argv);
@@ -397,6 +400,10 @@ const command_t gosh_cmds[] = {
 	},
 #ifndef MINILA_RELEASE
 	{
+		.name = "lowmode",
+		.handler = lowmode_cmd,
+	},
+	{
 		.name = "eeprom",
 		.handler = eeprom_cmd,
 	},
@@ -496,8 +503,7 @@ minila_handler(void)
 #define MINILA_MAX_IDLE_LOOP   (10 * 60 * 1000) // 10 minutes
 		tim_delay_1ms_or_100ms();
 		if ((minila_idle_loop > MINILA_MAX_IDLE_LOOP) && lowfreq_mode == 0) {
-			console_puts("LOWFREQ MODE\n");
-			rcc_clock_setup_2mhz();
+			switchto_2mhz();
 		}
 		if (feed_iwdg)
 			iwdg_reset(); /* feed iwdg, reset IWDG */
@@ -607,6 +613,19 @@ void
 debug_cmd(int argc, char **argv)
 {
 	debug_mode = 1 - debug_mode;
+}
+
+void
+lowmode_cmd(int argc, char **argv)
+{
+	int m = 0;
+
+	if (argc > 1)
+		m = atoi(argv[1]);
+	if (m)
+		switchto_2mhz();
+	else
+		switchto_32mhz();
 }
 
 void
@@ -1005,10 +1024,8 @@ scan_minila_keys(void)
 	if (changed == 0) /* no new key pressed or released */
 		return;
 
-	if (lowfreq_mode) {
-		console_puts("NORMAL MODE\n");
-		rcc_clock_setup_32mhz();
-	}
+	if (lowfreq_mode)
+		switchto_32mhz();
 	handle_minila_keys(1);
 }
 
@@ -1291,6 +1308,75 @@ tim_delay_1ms_or_100ms(void)
 	timer_clear_flag(TIM2, TIM_SR_UIF);
 
 	while (!timer_get_flag(TIM2, TIM_SR_UIF));
+}
+
+void
+switchto_2mhz(void)
+{
+	rcc_osc_on(RCC_MSI);
+	rcc_wait_for_osc_ready(RCC_MSI); /* default is 2.097M */
+
+	rcc_set_sysclk_source(RCC_MSI);
+
+	/* Set the peripheral clock frequencies used. */
+	rcc_ahb_frequency = 2097000;
+	rcc_apb1_frequency = 2097000;
+	rcc_apb2_frequency = 2097000;
+
+	usart_set_baudrate(USART_CONSOLE, 115200); // reset usart's baudrate because sysclk changed
+
+	flash_set_ws(0);
+	/* turn off HSI16 */
+	rcc_osc_off(RCC_HSI16);
+	while (rcc_is_osc_ready(RCC_HSI16));
+
+	/* turn off PLL */
+	rcc_osc_off(RCC_PLL);
+	while (rcc_is_osc_ready(RCC_PLL));
+
+	rcc_periph_clock_enable(RCC_PWR);
+	pwr_set_vos_scale(PWR_SCALE3);
+
+	flash_prefetch_disable();
+
+	setup_tim2_2mhz();
+	lowfreq_mode = 1;
+}
+
+void
+switchto_32mhz(void)
+{
+	/* switch PWR SCALE1 first */
+	pwr_set_vos_scale(PWR_SCALE1);
+
+	/* Turn on the appropriate source for the PLL */
+	rcc_osc_on(RCC_HSI16);
+	rcc_wait_for_osc_ready(RCC_HSI16);
+
+	rcc_osc_off(RCC_PLL);
+	while (rcc_is_osc_ready(RCC_PLL));
+
+	flash_prefetch_enable();
+	flash_set_ws(1);
+
+	/* Set up the PLL */
+	rcc_set_pll_multiplier(RCC_CFGR_PLLMUL_MUL4);
+	rcc_set_pll_divider(RCC_CFGR_PLLDIV_DIV2);
+	rcc_set_pll_source(RCC_CFGR_PLLSRC_HSI16_CLK);
+
+	rcc_osc_on(RCC_PLL);
+	rcc_wait_for_osc_ready(RCC_PLL);
+	rcc_set_sysclk_source(RCC_PLL);
+
+	/* Set the peripheral clock frequencies used. */
+	rcc_ahb_frequency = 32000000;
+	rcc_apb1_frequency = 32000000;
+	rcc_apb2_frequency = 32000000;
+
+	usart_set_baudrate(USART_CONSOLE, 115200); // reset usart's baudrate because sysclk changed
+
+	setup_tim2_32m();
+	lowfreq_mode = 0;
 }
 
 void
