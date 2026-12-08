@@ -828,10 +828,10 @@ check_appkey(void)
 		/* switch right fn with space */
 		is_right_fn_space = 1 - is_right_fn_space;
 		update_setting = 1;
-	} else if (g_minila_keys[3][6].onoff == KEY_PRESSED) {/* '5' */
+	} else if (g_minila_keys[4][6].onoff == KEY_PRESSED) {/* '5' */
 		switch_escape = 1 - switch_escape;
 		update_setting = 1;
-	} else if (g_minila_keys[4][6].onoff == KEY_PRESSED) {/* '6' */
+	} else if (g_minila_keys[5][6].onoff == KEY_PRESSED) {/* '6' */
 		switch_backspace = 1 - switch_backspace;
 		update_setting = 1;
 	} else if (g_minila_keys[8][7].onoff == KEY_PRESSED) {/* '0' */
@@ -904,14 +904,17 @@ handle_minila_keys(uint8_t repeat)
 							m = K375S_CAPS;
 						else if (m == K375S_CAPS)
 							m = K375S_CTRL;
-					} else if (switch_backspace) {
+					}
+
+					if (switch_backspace) {
 						if (m == K375S_BACKSPACE)
 							m = K375S_BACKSLASH;
 						else if (m == K375S_BACKSLASH)
 							m = K375S_BACKSPACE;
-					} else if (switch_escape && (m == K375S_ESCAPE)) {
-						m = K375S_GRAVE;
 					}
+
+					if (switch_escape && (m == K375S_ESCAPE))
+						m = K375S_GRAVE;
 
 					if (debug_mode) printf("%d-%d pressed, m=0x%x\n", i, j, m);
 					k375s_output[(m&0xf)-1] |= (1 << (10 - ((m>>4)&0xf)));
