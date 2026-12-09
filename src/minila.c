@@ -90,7 +90,7 @@ const k375_pin k375_write_pins[10] =
 	{GPIOA, GPIO5}, {GPIOA, GPIO6}, {GPIOA, GPIO7}, {GPIOB, GPIO0}, {GPIOB, GPIO1},
 };
 
-/* C0-C11 -> PA8, PA11, PA12, PA15, PB2, PC8-PC13
+/* C0-C11 -> PA8, PA11, PA12, PA15, PB2, PC8-PC12, PD2
    C12 = C1, C13/OC13 = C10, C14 = C0, C11 = C6, C15 = C7
    */
 const k375_pin minila_write_pins[11] =
@@ -98,7 +98,7 @@ const k375_pin minila_write_pins[11] =
 	{GPIOA, GPIO8}, {GPIOA, GPIO11}, {GPIOA, GPIO12}, {GPIOA, GPIO15},
 	{GPIOB, GPIO2},
 	{GPIOC, GPIO8}, {GPIOC, GPIO9}, {GPIOC, GPIO10}, {GPIOC, GPIO11}, {GPIOC, GPIO12},
-	{GPIOC, GPIO13},
+	{GPIOD, GPIO2},
 };
 
 /* R0-R7 -> PC0-PC7 */
@@ -659,14 +659,7 @@ scan_cmd(int argc, char **argv)
 void
 idle_cmd(int argc, char **argv)
 {
-	if (is_k375s_idle()) {
-		console_puts("idle\n");
-	} else {
-		console_puts("not idle\n");
-	}
-
-	if (lowfreq_mode)
-		console_puts("2mhz\n");
+	printf("%d/%d, %d loops\n", is_k375s_idle(), lowfreq_mode, minila_idle_loop);
 }
 
 void
@@ -783,8 +776,9 @@ pullup_all_minila_lines(void)
 
 	gpio_set(minila_write_pins[5].gpio,
 			minila_write_pins[5].pin | minila_write_pins[6].pin | minila_write_pins[7].pin |
-			minila_write_pins[8].pin | minila_write_pins[9].pin | minila_write_pins[10].pin
-			);
+			minila_write_pins[8].pin | minila_write_pins[9].pin);
+
+	gpio_set(minila_write_pins[10].gpio, minila_write_pins[10].pin);
 }
 
 void
@@ -856,13 +850,9 @@ handle_minila_keys(uint8_t repeat)
 	uint8_t is_lfn = 0, is_rfn = 0, is_appkey = 0, key_cnt = 0;
 	uint8_t *matrix;
 
-	static uint8_t appkey_row = 10, appkey_coloum = 5; /* APP KEY matrix position */
-	static uint8_t lfnkey_row = 9, lfnkey_coloum = 2; /* Left FN KEY matrix position */
-	static uint8_t rfnkey_row = 9, rfnkey_coloum = 0; /* Right FN KEY matrix position */
-
-	is_appkey = (g_minila_keys[appkey_row][appkey_coloum].onoff == KEY_PRESSED);
-	is_lfn = (g_minila_keys[lfnkey_row][lfnkey_coloum].onoff == KEY_PRESSED);
-	is_rfn = (g_minila_keys[rfnkey_row][rfnkey_coloum].onoff == KEY_PRESSED);
+	is_appkey = (g_minila_keys[10][5].onoff == KEY_PRESSED);
+	is_lfn = (g_minila_keys[9][2].onoff == KEY_PRESSED);
+	is_rfn = (g_minila_keys[9][0].onoff == KEY_PRESSED);
 
 	if (is_appkey) {
 		/* check appkey status */
@@ -1027,8 +1017,11 @@ scan_minila_keys(void)
 	if (changed == 0) /* no new key pressed or released */
 		return;
 
-	if (lowfreq_mode)
+	if (lowfreq_mode) {
 		switchto_32mhz();
+		for (i = 0; i < 50; i ++) // delay 50ms, otherwise we may lost this key
+			tim_delay_1ms_or_100ms();
+	}
 	handle_minila_keys(1);
 }
 
@@ -1236,10 +1229,11 @@ setup_k375s_pins(void)
 void
 setup_filco_minila_pins(void)
 {
-	/* write pin, PA8, PA11, PA12, PA15, PB2, PC8-PC13 */
+	/* write pin, PA8, PA11, PA12, PA15, PB2, PC8-PC12, PD2 */
 	rcc_periph_clock_enable(RCC_GPIOA);
 	rcc_periph_clock_enable(RCC_GPIOB);
 	rcc_periph_clock_enable(RCC_GPIOC);
+	rcc_periph_clock_enable(RCC_GPIOD);
 
 	gpio_mode_setup(GPIOA, GPIO_MODE_OUTPUT, GPIO_PUPD_PULLUP, GPIO8 | GPIO11 | GPIO12 | GPIO15);
 	gpio_set_output_options(GPIOA, GPIO_OTYPE_PP, GPIO_OSPEED_HIGH, GPIO8 | GPIO11 | GPIO12 | GPIO15);
@@ -1247,8 +1241,11 @@ setup_filco_minila_pins(void)
 	gpio_mode_setup(GPIOB, GPIO_MODE_OUTPUT, GPIO_PUPD_PULLUP, GPIO2);
 	gpio_set_output_options(GPIOB, GPIO_OTYPE_PP, GPIO_OSPEED_HIGH, GPIO2);
 
-	gpio_mode_setup(GPIOC, GPIO_MODE_OUTPUT, GPIO_PUPD_PULLUP, GPIO8 | GPIO9 | GPIO10 | GPIO11 | GPIO12 | GPIO13);
-	gpio_set_output_options(GPIOC, GPIO_OTYPE_PP, GPIO_OSPEED_HIGH, GPIO8 | GPIO9 | GPIO10 | GPIO11 | GPIO12 | GPIO13);
+	gpio_mode_setup(GPIOC, GPIO_MODE_OUTPUT, GPIO_PUPD_PULLUP, GPIO8 | GPIO9 | GPIO10 | GPIO11 | GPIO12);
+	gpio_set_output_options(GPIOC, GPIO_OTYPE_PP, GPIO_OSPEED_HIGH, GPIO8 | GPIO9 | GPIO10 | GPIO11 | GPIO12);
+
+	gpio_mode_setup(GPIOD, GPIO_MODE_OUTPUT, GPIO_PUPD_PULLUP, GPIO2);
+	gpio_set_output_options(GPIOD, GPIO_OTYPE_PP, GPIO_OSPEED_HIGH, GPIO2);
 
 	/* pulldown all write pins */
 	pullup_all_minila_lines();
