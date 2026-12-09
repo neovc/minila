@@ -160,6 +160,8 @@ uint8_t lowfreq_mode = 0;
 int minila_scan_loops = 0, minila_idle_loop = 0, max_minila_idle_loop = HIGH_MINILA_IDLE_LOOP;
 volatile uint8_t key_repeated = 0;
 
+int minila_keys_cnt = 0, first_wakeup_keys = 0;
+
 #define MAX_ARGS 16
 #define USART_CONSOLE USART1
 
@@ -619,6 +621,7 @@ void
 debug_cmd(int argc, char **argv)
 {
 	debug_mode = 1 - debug_mode;
+	minila_keys_cnt = first_wakeup_keys = 0;
 }
 
 void
@@ -661,7 +664,8 @@ scan_cmd(int argc, char **argv)
 void
 idle_cmd(int argc, char **argv)
 {
-	printf("%d/%d, %d/%d loops\n", is_k375s_idle(), lowfreq_mode, minila_idle_loop, max_minila_idle_loop);
+	printf("%d/%d, %d/%d loops, key #%d/0x%x\n", is_k375s_idle(), lowfreq_mode,
+			minila_idle_loop, max_minila_idle_loop, minila_keys_cnt, first_wakeup_keys);
 }
 
 void
@@ -927,6 +931,14 @@ handle_minila_keys(uint8_t repeat)
 #endif
 					key_cnt ++;
 					k375s_output[(m&0xf)-1] |= (1 << (10 - ((m>>4)&0xf)));
+					if ((first_wakeup_keys & 0xff) == 0)
+						first_wakeup_keys |= ((i+1)<<4 | (j+1)); // store first wakeup key
+					else if ((first_wakeup_keys & 0xff00) == 0)
+						first_wakeup_keys |= (((i+1)<<4 | (j+1)) << 8); // store second wakeup key
+					else if ((first_wakeup_keys & 0xff0000) == 0)
+						first_wakeup_keys |= (((i+1)<<4 | (j+1)) << 16); // store third wakeup key
+					else if ((first_wakeup_keys & 0xff000000) == 0)
+						first_wakeup_keys |= (((i+1)<<4 | (j+1)) << 24); // store fourth wakeup key
 				}
 			}
 		}
@@ -959,6 +971,7 @@ handle_minila_keys(uint8_t repeat)
 		key_repeated = repeat;
 
 		setup_exti_interrupts();
+		minila_keys_cnt += key_cnt;
 	}
 }
 
