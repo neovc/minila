@@ -1367,6 +1367,10 @@ switchto_2mhz(void)
 
 	setup_tim2_2mhz();
 	lowfreq_mode = 1;
+	/* disable all exti interrupts */
+	exti_disable_request(EXTI3 | EXTI4 | EXTI5 | EXTI6 | EXTI7 |
+			     EXTI8 |EXTI9 | EXTI10 | EXTI11 | EXTI12 |
+			     EXTI13 | EXTI14 | EXTI15);
 }
 
 void
