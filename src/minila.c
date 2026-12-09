@@ -34,6 +34,9 @@
 #define SETTING_ESCAPE_BIT     (1 << 5) // switch ESC with ~
 #define SETTING_BACKSPACE_BIT  (1 << 6) // switch Backspace with '\'
 
+#define HIGH_MINILA_IDLE_LOOP  (10 * 60 * 1000) // 10 minutes
+#define LOW_MINILA_IDLE_LOOP   (60 * 1000) // 1 minutes
+
 #ifndef configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY
 #define configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY  10
 #endif
@@ -154,7 +157,7 @@ uint8_t get_boot_cause(void);
 
 uint8_t debug_mode = 0;
 uint8_t lowfreq_mode = 0;
-int minila_scan_loops = 0, minila_idle_loop = 0;
+int minila_scan_loops = 0, minila_idle_loop = 0, max_minila_idle_loop = HIGH_MINILA_IDLE_LOOP;
 volatile uint8_t key_repeated = 0;
 
 #define MAX_ARGS 16
@@ -504,9 +507,8 @@ minila_handler(void)
 			scan_minila_keys();
 #endif
 		}
-#define MINILA_MAX_IDLE_LOOP   (10 * 60 * 1000) // 10 minutes
 		tim_delay_1ms_or_100ms();
-		if ((minila_idle_loop > MINILA_MAX_IDLE_LOOP) && lowfreq_mode == 0) {
+		if ((minila_idle_loop > max_minila_idle_loop) && lowfreq_mode == 0) {
 			switchto_2mhz();
 		}
 		if (feed_iwdg)
@@ -659,7 +661,7 @@ scan_cmd(int argc, char **argv)
 void
 idle_cmd(int argc, char **argv)
 {
-	printf("%d/%d, %d loops\n", is_k375s_idle(), lowfreq_mode, minila_idle_loop);
+	printf("%d/%d, %d/%d loops\n", is_k375s_idle(), lowfreq_mode, minila_idle_loop, max_minila_idle_loop);
 }
 
 void
@@ -836,7 +838,15 @@ check_appkey(void)
 		/* reset all settings */
 		ignore_win_app_key = is_left_fn_space = is_right_fn_space = switch_caps_ctrl = switch_backspace = switch_escape = 0;
 		update_setting = 1;
+	} else if (g_minila_keys[6][7].onoff == KEY_PRESSED) {/* '8' */
+		/* switch minila idle time between 10 minutes with 1 minute */
+		if (max_minila_idle_loop == HIGH_MINILA_IDLE_LOOP)
+			max_minila_idle_loop = LOW_MINILA_IDLE_LOOP;
+		else
+			max_minila_idle_loop = HIGH_MINILA_IDLE_LOOP;
+		return 1;
 	}
+
 	if (update_setting)
 		write_eeprom_setting();
 	return update_setting;
@@ -1335,7 +1345,10 @@ switchto_2mhz(void)
 	while (rcc_is_osc_ready(RCC_PLL));
 
 	rcc_periph_clock_enable(RCC_PWR);
+
 	pwr_set_vos_scale(PWR_SCALE3);
+	/* wait for regulator is OK */
+	while (PWR_CSR & PWR_CSR_VOSF);
 
 	flash_prefetch_disable();
 
@@ -1348,6 +1361,9 @@ switchto_32mhz(void)
 {
 	/* switch PWR SCALE1 first */
 	pwr_set_vos_scale(PWR_SCALE1);
+
+	/* wait for regulator is OK */
+	while (PWR_CSR & PWR_CSR_VOSF);
 
 	/* Turn on the appropriate source for the PLL */
 	rcc_osc_on(RCC_HSI16);
