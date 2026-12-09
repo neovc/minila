@@ -495,10 +495,14 @@ minila_handler(void)
 			console_puts(gosh_prompt);
 		} else {
 			/* no input cr */
+#if 0
 			if (minila_scan_loops > 0) {
 				minila_scan_loops --;
 				scan_minila_keys();
 			}
+#else
+			scan_minila_keys();
+#endif
 		}
 #define MINILA_MAX_IDLE_LOOP   (10 * 60 * 1000) // 10 minutes
 		tim_delay_1ms_or_100ms();
