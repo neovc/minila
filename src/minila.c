@@ -159,6 +159,7 @@ uint8_t debug_mode = 0;
 uint8_t lowfreq_mode = 0;
 int minila_scan_loops = 0, minila_idle_loop = 0, max_minila_idle_loop = HIGH_MINILA_IDLE_LOOP;
 volatile uint8_t key_repeated = 0;
+uint8_t delay_cnt;
 
 int minila_keys_cnt = 0, first_wakeup_keys = 0;
 
@@ -621,7 +622,7 @@ void
 debug_cmd(int argc, char **argv)
 {
 	debug_mode = 1 - debug_mode;
-	minila_keys_cnt = first_wakeup_keys = 0;
+	minila_keys_cnt = first_wakeup_keys = 0; /* reset stats */
 }
 
 void
@@ -664,7 +665,7 @@ scan_cmd(int argc, char **argv)
 void
 idle_cmd(int argc, char **argv)
 {
-	printf("%d/%d, %d/%d loops, key #%d/0x%x\n", is_k375s_idle(), lowfreq_mode,
+	printf("dbg %d, %d/%d, %d/%d loops, key #%d/0x%x\n", debug_mode, is_k375s_idle(), lowfreq_mode,
 			minila_idle_loop, max_minila_idle_loop, minila_keys_cnt, first_wakeup_keys);
 }
 
@@ -931,6 +932,7 @@ handle_minila_keys(uint8_t repeat)
 #endif
 					key_cnt ++;
 					k375s_output[(m&0xf)-1] |= (1 << (10 - ((m>>4)&0xf)));
+#ifndef MINILA_RELEASE
 					if ((first_wakeup_keys & 0xff) == 0)
 						first_wakeup_keys |= ((i+1)<<4 | (j+1)); // store first wakeup key
 					else if ((first_wakeup_keys & 0xff00) == 0)
@@ -939,6 +941,7 @@ handle_minila_keys(uint8_t repeat)
 						first_wakeup_keys |= (((i+1)<<4 | (j+1)) << 16); // store third wakeup key
 					else if ((first_wakeup_keys & 0xff000000) == 0)
 						first_wakeup_keys |= (((i+1)<<4 | (j+1)) << 24); // store fourth wakeup key
+#endif
 				}
 			}
 		}
@@ -985,7 +988,7 @@ scan_minila_keys(void)
 		pullup_all_minila_lines();
 		for (i = 0; i < 11; i ++) {
 			scan_minila_line(i);
-			delay_us(31 * 2); /* 2us for 32M hz */
+			delay_us(delay_cnt); /* delay 2us */
 			v = gpio_get(minila_read_pins[0].gpio,
 					minila_read_pins[0].pin | minila_read_pins[1].pin | minila_read_pins[2].pin | minila_read_pins[3].pin |
 					minila_read_pins[4].pin | minila_read_pins[5].pin | minila_read_pins[6].pin | minila_read_pins[7].pin);
@@ -1025,7 +1028,7 @@ scan_minila_keys(void)
 					g_minila_keys[i][j].debounce = 0;
 				}
 			}
-			delay_us(31 * 2); /* 2us for 32M hz */
+			delay_us(delay_cnt); /* delay 2us */
 		}
 	}
 
@@ -1040,11 +1043,8 @@ scan_minila_keys(void)
 	if (changed == 0) /* no new key pressed or released */
 		return;
 
-	if (lowfreq_mode) {
+	if (lowfreq_mode)
 		switchto_32mhz();
-		for (i = 0; i < 50; i ++) // delay 50ms, otherwise we may lost this key
-			tim_delay_1ms_or_100ms();
-	}
 	handle_minila_keys(1);
 }
 
@@ -1367,6 +1367,7 @@ switchto_2mhz(void)
 
 	setup_tim2_2mhz();
 	lowfreq_mode = 1;
+	delay_cnt = 2 * 2;
 	/* disable all exti interrupts */
 	exti_disable_request(EXTI3 | EXTI4 | EXTI5 | EXTI6 | EXTI7 |
 			     EXTI8 |EXTI9 | EXTI10 | EXTI11 | EXTI12 |
@@ -1410,6 +1411,7 @@ switchto_32mhz(void)
 
 	setup_tim2_32m();
 	lowfreq_mode = 0;
+	delay_cnt = 2 * 31;
 }
 
 void
@@ -1444,6 +1446,7 @@ rcc_clock_setup_2mhz(void)
 	rcc_apb2_frequency = 2097000;
 	setup_tim2_2mhz();
 	lowfreq_mode = 1;
+	delay_cnt = 2 * 2;
 }
 
 void
@@ -1482,6 +1485,7 @@ rcc_clock_setup_32mhz(void)
 
 	setup_tim2_32m();
 	lowfreq_mode = 0;
+	delay_cnt = 2 * 31;
 }
 
 void
