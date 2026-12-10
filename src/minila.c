@@ -155,11 +155,9 @@ int _write(int file, char *ptr, int len);
 uint8_t feed_iwdg = 1, boot_cause = 0;
 uint8_t get_boot_cause(void);
 
-uint8_t debug_mode = 0;
-uint8_t lowfreq_mode = 0;
-int minila_scan_loops = 0, minila_idle_loop = 0, max_minila_idle_loop = HIGH_MINILA_IDLE_LOOP;
+uint8_t debug_mode = 0, lowfreq_mode = 0, delay_cnt = 2 * 31;
+int minila_idle_loop = 0, max_minila_idle_loop = HIGH_MINILA_IDLE_LOOP;
 volatile uint8_t key_repeated = 0;
-uint8_t delay_cnt;
 
 int minila_keys_cnt = 0, first_wakeup_keys = 0;
 
@@ -169,7 +167,6 @@ int minila_keys_cnt = 0, first_wakeup_keys = 0;
 #define IRQ2NVIC_PRIOR(x)        ((x)<<4)
 void help_cmd(int argc, char **argv);
 void idle_cmd(int argc, char **argv);
-void scan_cmd(int argc, char **argv);
 #ifndef MINILA_RELEASE
 void lowmode_cmd(int argc, char **argv);
 void eeprom_cmd(int argc, char **argv);
@@ -400,10 +397,6 @@ const command_t gosh_cmds[] = {
 		.name = "help",
 		.handler = help_cmd,
 	},
-	{
-		.name = "scan",
-		.handler = scan_cmd,
-	},
 #ifndef MINILA_RELEASE
 	{
 		.name = "lowmode",
@@ -501,14 +494,7 @@ minila_handler(void)
 			console_puts(gosh_prompt);
 		} else {
 			/* no input cr */
-#if 0
-			if (minila_scan_loops > 0) {
-				minila_scan_loops --;
-				scan_minila_keys();
-			}
-#else
 			scan_minila_keys();
-#endif
 		}
 		tim_delay_1ms_or_100ms();
 		if ((minila_idle_loop > max_minila_idle_loop) && lowfreq_mode == 0) {
@@ -654,18 +640,9 @@ eeprom_cmd(int argc, char **argv)
 }
 
 void
-scan_cmd(int argc, char **argv)
-{
-	if (argc > 1)
-		minila_scan_loops = atoi(argv[1]);
-	else
-		minila_scan_loops = 10000;
-}
-
-void
 idle_cmd(int argc, char **argv)
 {
-	printf("dbg %d, %d/%d, %d/%d loops, key #%d/0x%x\n", debug_mode, is_k375s_idle(), lowfreq_mode,
+	printf("dbg %d/bc %d, %d/%d, %d/%d loops, key #%d/0x%x\n", debug_mode, boot_cause, is_k375s_idle(), lowfreq_mode,
 			minila_idle_loop, max_minila_idle_loop, minila_keys_cnt, first_wakeup_keys);
 }
 
@@ -1526,8 +1503,6 @@ main(void)
 
 	memset(&g_minila_keys, 0, sizeof(g_minila_keys));
 
-	boot_cause = get_boot_cause();
-
 	read_eeprom_setting();
 
 	/* enable IWDG before reading parameter from flash */
@@ -1540,6 +1515,8 @@ main(void)
 	app_start = (uint32_t) (&__app_start__);
 
 #ifndef MINILA_RELEASE
+	boot_cause = get_boot_cause();
+
 	check_bin_file(app_start, rom_app_size, &calc_crc, &orig_crc);
 #endif
 
