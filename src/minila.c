@@ -642,7 +642,7 @@ eeprom_cmd(int argc, char **argv)
 void
 idle_cmd(int argc, char **argv)
 {
-	printf("dbg %d/bc %d, %d/%d, %d/%d loops, key #%d/0x%x\n", debug_mode, boot_cause, is_k375s_idle(), lowfreq_mode,
+	printf("dbg %d/bc %d, idle %d, %d/%d/%d loops, key #%d/0x%x\n", debug_mode, boot_cause, is_k375s_idle(), lowfreq_mode,
 			minila_idle_loop, max_minila_idle_loop, minila_keys_cnt, first_wakeup_keys);
 }
 
